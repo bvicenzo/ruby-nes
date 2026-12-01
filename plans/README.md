@@ -71,6 +71,7 @@ Conventions (see also `CLAUDE.md`):
 | 38 | [Pause menu](38-pause-menu.md) | 36, 37 | done |
 | 39 | [The audio device's period on Linux](39-audio-device-period.md) | 24, 32 | done |
 | 40 | [On-screen controls](40-on-screen-controls.md) | 38 | done |
+| 41 | [On-screen volume and video](41-on-screen-volume-and-video.md) | 40 | todo |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
