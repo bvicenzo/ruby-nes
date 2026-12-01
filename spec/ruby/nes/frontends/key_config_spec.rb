@@ -3,11 +3,12 @@
 require 'ruby/nes/frontends/key_config'
 
 # The window's controls as the config file sets them (plan 18, decision 7; plan 36): a `keys:` section mapping each
-# action, a controller button or a hotkey, to keyboard keys; a `gamepad:` section mapping controller buttons only to
-# gamepad buttons (plan 36, decision 3); and `gamepad_mappings:`, text in the SDL GameControllerDB format for pads
-# raylib does not know (plan 36, decision 4); and `roms_directory:`, the folder the ROM browser lists when the command
-# line names none (plan 37, decision 1). Each section's rules are KeyConfig::Section's; anything else in the file is an
-# error that names what is wrong.
+# action, a controller button or a hotkey, to keyboard keys; a `gamepad:` section mapping the same actions to gamepad
+# buttons, the hotkeys with none by default (plan 40, decision 3); and `gamepad_mappings:`, text in the SDL
+# GameControllerDB format for pads raylib does not know (plan 36, decision 4); and `roms_directory:`, the folder the ROM
+# browser lists when the command line names none (plan 37, decision 1). Each section's rules are KeyConfig::Section's;
+# anything else in the file is an error that names what is wrong. Its text is the file as the program writes it back
+# (plan 40, decision 1): a header, then only what differs from the defaults.
 RSpec.describe Ruby::Nes::Frontends::KeyConfig do
   describe '.parse' do
     context 'when the text cannot be loaded as YAML' do
@@ -47,15 +48,6 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
       end
 
       context 'and every section is known' do
-        context 'but its gamepad section names a hotkey' do
-          let(:text) { "gamepad:\n  a: right_face_right\n  pause: middle_right\n" }
-
-          it 'raises InvalidConfig naming it' do
-            expect { described_class.parse(text) }
-              .to raise_error(described_class::InvalidConfig, /\Agamepad: not actions: pause \(it takes a, b, select,/)
-          end
-        end
-
         context 'but its gamepad mappings are not text' do
           let(:text) { "gamepad_mappings:\n  - 0300\n" }
 
@@ -96,6 +88,15 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
             it 'binds the gamepad buttons it names, keeping the other defaults' do
               expect(described_class.parse(text).gamepad_buttons)
                 .to eq(described_class::GAMEPAD_DEFAULTS.merge(a: ['right_trigger_1']))
+            end
+          end
+
+          context 'and its gamepad section names a hotkey' do
+            let(:text) { "gamepad:\n  save_state: left_trigger_1\n" }
+
+            it 'binds its gamepad buttons, keeping the other defaults' do
+              expect(described_class.parse(text).gamepad_buttons)
+                .to eq(described_class::GAMEPAD_DEFAULTS.merge(save_state: ['left_trigger_1']))
             end
           end
 
@@ -153,6 +154,82 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
 
       it 'is empty' do
         expect(key_config.unbound_actions).to be_empty
+      end
+    end
+  end
+
+  describe '#text' do
+    subject(:key_config) { described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:) }
+
+    context 'when nothing differs from the defaults and no text section is given' do
+      let(:keys) { described_class::DEFAULTS }
+      let(:gamepad_buttons) { described_class::GAMEPAD_DEFAULTS }
+      let(:gamepad_mappings) { nil }
+      let(:roms_directory) { nil }
+
+      it 'is the header alone' do
+        expect(key_config.text).to eq(described_class::HEADER)
+      end
+    end
+
+    context 'when sections have something to write' do
+      let(:gamepad_mappings) { nil }
+      let(:roms_directory) { nil }
+      let(:gamepad_buttons) { described_class::GAMEPAD_DEFAULTS }
+
+      context 'but some have nothing' do
+        let(:keys) { described_class::DEFAULTS.merge(pause: ['space']) }
+
+        it 'leaves them out' do
+          expect(YAML.safe_load(key_config.text)).to eq({ 'keys' => { 'pause' => 'space' } })
+        end
+      end
+
+      context 'and an action holds one input' do
+        let(:keys) { described_class::DEFAULTS.merge(quit: ['q']) }
+
+        it 'writes its name' do
+          expect(key_config.text).to end_with("keys:\n  quit: q\n")
+        end
+      end
+
+      context 'and an action holds several inputs' do
+        let(:keys) { described_class::DEFAULTS.merge(b: %w[z left_control]) }
+
+        it 'writes them as a list' do
+          expect(YAML.safe_load(key_config.text).dig('keys', 'b')).to eq(%w[z left_control])
+        end
+      end
+
+      context 'and an action holds none' do
+        let(:keys) { described_class::DEFAULTS.merge(reset: []) }
+
+        it 'writes an empty list' do
+          expect(YAML.safe_load(key_config.text).dig('keys', 'reset')).to eq([])
+        end
+      end
+    end
+
+    context 'when every section has something to write' do
+      let(:keys) { described_class::DEFAULTS.merge(a: ['z'], b: []) }
+      let(:gamepad_buttons) { described_class::GAMEPAD_DEFAULTS.merge(save_state: ['left_trigger_1']) }
+      let(:gamepad_mappings) do
+        "03000000790000001100000010010000,Pad,a:b2,b:b1,platform:Linux,\n" \
+          "030000005e0400008e02000010010000,Other pad,a:b0,b:b1,platform:Linux,\n"
+      end
+      let(:roms_directory) { '~/games/nes' }
+
+      it 'starts with the header' do
+        expect(key_config.text).to start_with(described_class::HEADER)
+      end
+
+      it 'is read back by .parse as the same config', :aggregate_failures do
+        read_back = described_class.parse(key_config.text)
+
+        expect(read_back.keys).to eq(keys)
+        expect(read_back.gamepad_buttons).to eq(gamepad_buttons)
+        expect(read_back.gamepad_mappings).to eq(gamepad_mappings)
+        expect(read_back.roms_directory).to eq(roms_directory)
       end
     end
   end

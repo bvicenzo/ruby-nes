@@ -9,7 +9,9 @@ require 'ruby/nes/frontends/base'
 # window that outlives a game (plan 37) says whether the player closed it, starts over between screens and queues a
 # frame of silence for a screen that makes no sound; by default it is never closed and does neither. It may ask for a
 # menu, and a menu may end its screen or the session and resume the game (plan 38); by default it asks for none and
-# has nothing to end or resume.
+# has nothing to end or resume. It may say which keys were pressed and which gamepad buttons tapped during the last frame,
+# for the controls screen to capture, and take new bindings while it runs (plan 40); by default it has none and binds
+# nothing.
 RSpec.describe Ruby::Nes::Frontends::Base do
   describe '#present' do
     subject(:frontend) { described_class.new }
@@ -144,6 +146,30 @@ RSpec.describe Ruby::Nes::Frontends::Base do
 
     it 'has nothing to resume' do
       expect(frontend.resume).to be_nil
+    end
+  end
+
+  describe '#keys_pressed' do
+    subject(:frontend) { described_class.new }
+
+    it 'is empty' do
+      expect(frontend.keys_pressed).to be_empty
+    end
+  end
+
+  describe '#buttons_tapped' do
+    subject(:frontend) { described_class.new }
+
+    it 'is empty' do
+      expect(frontend.buttons_tapped).to be_empty
+    end
+  end
+
+  describe '#rebind' do
+    subject(:frontend) { described_class.new }
+
+    it 'has nothing to bind' do
+      expect(frontend.rebind(keys: { a: ['x'] }, gamepad_buttons: { a: ['right_face_right'] })).to be_nil
     end
   end
 end

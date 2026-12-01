@@ -19,12 +19,13 @@ module Ruby
       #   roms_directory: ~/games/nes
       #
       # `keys:` binds each action, a controller button (Input::Controller::BUTTONS) or a hotkey (Hotkeys::ACTIONS), to
-      # keyboard keys; `gamepad:` binds the controller buttons only to gamepad buttons, hotkeys on the pad being plan
-      # 38's (plan 36, decision 3). Both follow KeyConfig::Section's rules, from DEFAULTS and GAMEPAD_DEFAULTS. Names
-      # are the graphics library's: Frontends::KeyBindings turns them into codes. `gamepad_mappings:` is text in the SDL
+      # keyboard keys; `gamepad:` binds the same actions to gamepad buttons, the hotkeys with none by default (plan 40,
+      # decision 3). Both follow KeyConfig::Section's rules, from DEFAULTS and GAMEPAD_DEFAULTS. Names are the graphics
+      # library's: Frontends::KeyBindings turns them into codes. `gamepad_mappings:` is text in the SDL
       # GameControllerDB format, one pad per line, for pads the library does not know (plan 36, decision 4).
       # `roms_directory:` is the folder the ROM browser lists when the command line names none, kept as written (plan
-      # 37, decision 1). Off the hot path: read once.
+      # 37, decision 1). `text` is the file as the controls screen writes it back (plan 40, decision 1). Off the hot
+      # path: read once, written as the controls screen closes.
       class KeyConfig
         # The file cannot be used: the message says why.
         class InvalidConfig < Error; end
@@ -65,8 +66,24 @@ module Ruby
           up: ['left_face_up'],
           down: ['left_face_down'],
           left: ['left_face_left'],
-          right: ['left_face_right']
+          right: ['left_face_right'],
+          # Hotkeys on the pad are the player's to give (plan 40, decision 3).
+          pause: [],
+          reset: [],
+          menu: [],
+          quit: [],
+          frame_rate: [],
+          save_state: [],
+          load_state: [],
+          previous_slot: [],
+          next_slot: []
         }.freeze
+        # The first lines of the file the program writes; CommandLine::ConfigFile backs up a file without them.
+        HEADER = <<~TEXT
+          # Written by ruby-nes's controls screen: only what differs from the defaults. Comments are not kept: the last
+          # file written by hand is kept beside this one, its name followed by .bak.
+        TEXT
+        DOCUMENT_START = "---\n"
         KEY_SECTION = Section.new(name: KEYS, kind: 'key', defaults: DEFAULTS)
         GAMEPAD_SECTION = Section.new(name: GAMEPAD, kind: 'gamepad button', defaults: GAMEPAD_DEFAULTS)
 
@@ -124,6 +141,25 @@ module Ruby
         # a person without a pad would always see them (plan 36, decision 4); nor is quit, which has no default key
         # (plan 38, decision 2).
         def unbound_actions = @keys.select { |action, names| names.empty? && DEFAULTS.fetch(action).any? }.keys
+
+        # The config file's YAML text (plan 40, decision 1): HEADER, then the actions of `keys:` and `gamepad:` that
+        # differ from their defaults, a single input as its name, and the text sections as read. A section with nothing
+        # to write is left out. KeyConfig.parse reads it back as the same config.
+        def text
+          document = {
+            KEYS => file_section(KEY_SECTION.changes(@keys)),
+            GAMEPAD => file_section(GAMEPAD_SECTION.changes(@gamepad_buttons)),
+            GAMEPAD_MAPPINGS => @gamepad_mappings,
+            ROMS_DIRECTORY => @roms_directory
+          }.reject { |_section, value| value.nil? || value.empty? }
+          return HEADER if document.empty?
+
+          HEADER + YAML.dump(document).delete_prefix(DOCUMENT_START)
+        end
+
+        private
+
+        def file_section(changes) = changes.transform_values { it.one? ? it.first : it }
       end
     end
   end

@@ -5,9 +5,11 @@ require 'ruby/nes/frontends/hotkeys'
 # The keys that drive the emulator rather than the controller (plan 18, decision 6): quit, pause, reset and the frame
 # rate overlay, the save states' (plan 35, decision 3) and the menu's (plan 38, decision 2). A windowed frontend tells it
 # once per frame which bound keys were pressed during that frame; pause and the overlay toggle on each frame their key
-# is pressed, reset, the menu and a state action are asked for during that frame only, quit stays asked. The ROM browser starts them over between screens
-# (plan 37, decision 7), keeping the overlay as the player left it.
-# Key codes here are arbitrary integers, as each graphics library numbers its keys its own way.
+# is pressed, reset, the menu and a state action are asked for during that frame only, quit stays asked. The ROM
+# browser starts them over between screens (plan 37, decision 7), keeping the overlay as the player left it. The first
+# gamepad's buttons drive them too, a button counting as the frame it is tapped (plan 40, decisions 3 and 5), and the
+# controls screen binds them anew while the window runs (plan 40). Key and button codes here are arbitrary integers, as
+# each graphics library numbers its inputs its own way.
 RSpec.describe Ruby::Nes::Frontends::Hotkeys do
   describe '.new' do
     context 'when a binding names something that is not an action' do
@@ -19,10 +21,53 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
     end
 
     context 'when every binding names an action' do
-      let(:bindings) { { 80 => :pause, 82 => :reset, 256 => :quit, 70 => :frame_rate, 27 => :menu } }
+      context 'but a gamepad binding names something that is not an action' do
+        let(:bindings) { { 80 => :pause } }
+        let(:gamepad_buttons) { { 9 => :save_state, 11 => :rewind } }
 
-      it 'builds hotkeys' do
-        expect { described_class.new(bindings) }.not_to raise_error
+        it 'raises ArgumentError naming it' do
+          expect { described_class.new(bindings, gamepad_buttons:) }.to raise_error(ArgumentError, /rewind/)
+        end
+      end
+
+      context 'and every gamepad binding names an action' do
+        let(:bindings) { { 80 => :pause, 82 => :reset, 256 => :quit, 70 => :frame_rate, 27 => :menu } }
+        let(:gamepad_buttons) { { 9 => :save_state, 11 => :load_state } }
+
+        it 'builds hotkeys' do
+          expect { described_class.new(bindings, gamepad_buttons:) }.not_to raise_error
+        end
+      end
+    end
+  end
+
+  describe '#poll' do
+    subject(:hotkeys) { described_class.new({ 80 => :pause, 82 => :reset }, gamepad_buttons:) }
+
+    let(:gamepad_buttons) { { 9 => :pause, 11 => :reset } }
+
+    context 'when a tapped gamepad button is bound to no hotkey' do
+      before { hotkeys.poll(taps: [6]) { false } }
+
+      it 'asks for nothing', :aggregate_failures do
+        expect(hotkeys).not_to be_paused
+        expect(hotkeys).not_to be_reset_requested
+      end
+    end
+
+    context 'when a tapped gamepad button is bound to a hotkey' do
+      before { hotkeys.poll(taps: [11]) { false } }
+
+      it 'asks for its action' do
+        expect(hotkeys).to be_reset_requested
+      end
+    end
+
+    context 'when a key and a gamepad button of one toggle are pressed in the same poll' do
+      before { hotkeys.poll(taps: [9]) { |key_code| key_code == 80 } }
+
+      it 'toggles it once' do
+        expect(hotkeys).to be_paused
       end
     end
   end
@@ -276,6 +321,33 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
         state_action: nil,
         frame_rate_shown?: false
       )
+    end
+  end
+
+  describe '#rebind' do
+    subject(:hotkeys) { described_class.new({ 80 => :pause, 70 => :frame_rate }) }
+
+    before do
+      hotkeys.poll { |key_code| [80, 70].include?(key_code) }
+    end
+
+    context 'when the new bindings name something that is not an action' do
+      it 'raises ArgumentError naming it' do
+        expect { hotkeys.rebind({ 32 => :rewind }, gamepad_buttons: {}) }.to raise_error(ArgumentError, /rewind/)
+      end
+    end
+
+    context 'when the new bindings name actions' do
+      before do
+        hotkeys.rebind({ 32 => :pause }, gamepad_buttons: { 9 => :reset })
+        hotkeys.poll(taps: [9]) { |key_code| [80, 70].include?(key_code) }
+      end
+
+      it 'drives the actions from the new inputs only, the pause and the overlay as they were', :aggregate_failures do
+        expect(hotkeys).to have_attributes(paused?: true, frame_rate_shown?: false, reset_requested?: true)
+        hotkeys.poll { |key_code| key_code == 32 }
+        expect(hotkeys).not_to be_paused
+      end
     end
   end
 end

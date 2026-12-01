@@ -39,6 +39,12 @@ module Ruby
       # - `resume`: a menu closes over a game or the ROM list: the frontend starts over, not paused nor asking (a list
       #   paused with P is un-paused), and the buttons held then are left out of `button_states` until let go (plan 38,
       #   scope 3); nothing by default;
+      # - `keys_pressed`: the names of the keys pressed during the last frame, as the config file writes them, for the
+      #   controls screen to capture (plan 40); none by default;
+      # - `buttons_tapped`: the names of the first gamepad's buttons tapped during the last frame (Frontends::ButtonTaps,
+      #   plan 40, decision 5); none by default;
+      # - `rebind(keys:, gamepad_buttons:)`: new bindings from the controls screen, as Frontends::KeyConfig gives them,
+      #   used from the next frame on (plan 40); nothing by default;
       # - `close`: once the run ends, however it ends, releases what the frontend opened (a window, an audio device;
       #   plan 17); nothing by default.
       class Base
@@ -79,6 +85,12 @@ module Ruby
         def quit = nil
 
         def resume = nil
+
+        def keys_pressed = []
+
+        def buttons_tapped = []
+
+        def rebind(**) = nil
 
         def close = nil
       end

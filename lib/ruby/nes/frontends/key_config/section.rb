@@ -8,7 +8,8 @@ module Ruby
         # (plan 36). Each of its actions takes an input name or a list of them; an empty list leaves it without one.
         # Actions the section does not name keep their defaults, except the inputs the section gives to another action:
         # the file wins, so `a: z` leaves B, whose default is Z, without a key. Input names are the graphics library's:
-        # Frontends::KeyBindings turns them into codes. Off the hot path: read once.
+        # Frontends::KeyBindings turns them into codes. Off the hot path: read once, written as the controls screen
+        # closes.
         class Section
           # `name` is the section's in the file, `kind` names its inputs in the errors (`key`, `gamepad button`), and
           # `defaults` maps each action it takes to its default input names.
@@ -25,6 +26,13 @@ module Ruby
             given = given_names(value || {})
             taken = given.values.flatten
             @defaults.transform_values { it - taken }.merge(given)
+          end
+
+          # The inverse of #bindings, for writing the file back (plan 40, decision 1): from each action of the section
+          # mapped to the names of its inputs, every input on one action only, the actions whose names differ from their
+          # defaults (in order too), as the file's section names them. #bindings reads them back as the same table.
+          def changes(bindings)
+            bindings.reject { |action, names| @defaults.fetch(action) == names }.transform_keys(&:to_s)
           end
 
           private

@@ -3,11 +3,13 @@
 module Ruby
   module Nes
     module Frontends
-      # The keys that drive the emulator rather than the controller (plan 18, decision 6). Built from bindings, a
-      # graphics library's key code to an action of ACTIONS; several keys may share an action. Told once per frame which
-      # bound keys were pressed during it: pause and the frame rate overlay toggle on each frame one of their keys is
-      # pressed, reset, the menu (plan 38, decision 2) and a save state action (plan 35, decision 3) are asked for
-      # during that frame only, quit stays asked. Frontends::Driver reads `paused?`, `reset_requested?`,
+      # The keys that drive the emulator rather than the controller (plan 18, decision 6), and the first gamepad's
+      # buttons bound to them (plan 40, decision 3). Built from bindings, a graphics library's key or gamepad button code
+      # to an action of ACTIONS; several inputs may share an action, and the controls screen binds them anew while the
+      # window runs (`rebind`, plan 40). Told once per frame which bound keys were pressed during it and which gamepad
+      # buttons were tapped (Frontends::ButtonTaps, decision 5): pause and the frame rate overlay toggle on each frame one
+      # of their inputs is pressed, reset, the menu (plan 38, decision 2) and a save state action (plan 35, decision 3)
+      # are asked for during that frame only, quit stays asked. Frontends::Driver reads `paused?`, `reset_requested?`,
       # `menu_requested?` and `state_action` through the frontend (plan 18, decision 5). Off the hot path: once per
       # frame.
       class Hotkeys
@@ -15,13 +17,21 @@ module Ruby
         STATE_ACTIONS = %i[save_state load_state previous_slot next_slot].freeze
         ACTIONS = [:pause, :reset, :quit, :menu, :frame_rate, *STATE_ACTIONS].freeze
 
-        def initialize(bindings)
-          unknown_names = bindings.values.uniq - ACTIONS
+        # `bindings` map key codes to actions, `gamepad_buttons` the first gamepad's button codes; raises ArgumentError
+        # when one names something that is not an action.
+        def initialize(bindings, gamepad_buttons: {})
+          rebind(bindings, gamepad_buttons:)
+          @frame_rate_shown = true
+          restart
+        end
+
+        # Binds the actions to other inputs, as `new` does, keeping the pause, the overlay and what was asked.
+        def rebind(bindings, gamepad_buttons:)
+          unknown_names = (bindings.values + gamepad_buttons.values).uniq - ACTIONS
           raise ArgumentError, "not hotkey actions: #{unknown_names.join(', ')}" if unknown_names.any?
 
           @bindings = bindings
-          @frame_rate_shown = true
-          restart
+          @gamepad_buttons = gamepad_buttons
         end
 
         # Starts over, as for another screen of the ROM browser (plan 37, decision 7): not quitting, not paused, nothing
@@ -49,9 +59,11 @@ module Ruby
         # The save state action asked for during the last poll, or nil.
         attr_reader :state_action
 
-        # The actions of the frame just presented: `{ |key_code| pressed? }`, asked about bound keys only.
-        def poll
+        # The actions of the frame just presented: `{ |key_code| pressed? }`, asked about bound keys only, and `taps`,
+        # the codes of the gamepad buttons tapped during it.
+        def poll(taps: [])
           pressed = @bindings.filter_map { |key_code, action| action if yield(key_code) }
+          pressed.concat(@gamepad_buttons.values_at(*taps).compact)
           @quit ||= pressed.include?(:quit)
           @paused = !@paused if pressed.include?(:pause)
           @reset_requested = pressed.include?(:reset)

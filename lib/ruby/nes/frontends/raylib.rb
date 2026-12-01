@@ -4,6 +4,7 @@ require 'raylib'
 require_relative '../audio'
 require_relative 'audio_pacing'
 require_relative 'base'
+require_relative 'button_taps'
 require_relative 'controls'
 require_relative 'frame_pacing'
 require_relative 'frame_rate'
@@ -28,8 +29,10 @@ module Ruby
       # gem, FFI bindings that ship the library built for each platform (plan 17). An adapter: the decisions live in its
       # collaborators, each specified on its own (plan 18). The frame is drawn by Frontends::RaylibPicture, its colours
       # looked up on the GPU (plan 32), into the Frontends::Viewport; the keyboard and the gamepads (plan 36), read
-      # through Frontends::RaylibInput, drive the controllers through Frontends::Players, and the keyboard drives the
-      # emulator through Frontends::Hotkeys; the menus open from the hotkeys and from L + R on the first gamepad
+      # through Frontends::RaylibInput, drive the controllers through Frontends::Players, and the keyboard and the first
+      # gamepad's buttons tapped (Frontends::ButtonTaps, plan 40) drive the emulator through Frontends::Hotkeys, all of
+      # them bound anew from the controls screen (`rebind`), which captures the keys pressed and the buttons tapped in a
+      # frame; the menus open from the hotkeys and from L + R on the first gamepad
       # (Frontends::MenuCombination, plan 38), and the buttons held as a menu closes over a game are kept from it until
       # let go (Frontends::HeldOver); the frame rate (Frontends::FrameRate) and the JIT are drawn over the frame
       # while the overlay is shown, and a message (Frontends::Notice, plan 35) at the bottom left while it lasts; after
@@ -70,6 +73,9 @@ module Ruby
         KEY_CODES = input_codes(KEY_PREFIX)
         # raylib's gamepad button names to their codes, the names the config file's `gamepad:` section uses (plan 36).
         GAMEPAD_BUTTON_CODES = input_codes(GAMEPAD_BUTTON_PREFIX)
+        # The codes back to the names, for the inputs the controls screen captures (plan 40).
+        KEY_NAMES = KEY_CODES.invert.freeze
+        GAMEPAD_BUTTON_NAMES = GAMEPAD_BUTTON_CODES.invert.freeze
         # The pad's way into the menus: L and R held together (plan 38, decision 3).
         MENU_BUTTONS = GAMEPAD_BUTTON_CODES.values_at('left_trigger_1', 'right_trigger_1').freeze
         DEFAULT_VIEWPORT = Viewport.new(scale: 3, pixel_aspect: 1, crop_overscan: false)
@@ -136,6 +142,24 @@ module Ruby
 
         def state_action = @hotkeys.state_action
 
+        # The names of the keys pressed during the last frame (plan 40).
+        attr_reader :keys_pressed
+
+        # The names of the first gamepad's buttons tapped during the last frame (plan 40, decision 5).
+        def buttons_tapped = @button_taps.taps.map { GAMEPAD_BUTTON_NAMES.fetch(it) }
+
+        # Binds the controllers and the hotkeys to `keys` and `gamepad_buttons` (Frontends::KeyConfig's), from the next
+        # frame on, keeping the hotkeys' pause and overlay; raises KeyConfig::InvalidConfig as `new` does.
+        def rebind(keys:, gamepad_buttons:)
+          key_bindings = KeyBindings.new(keys, codes: KEY_CODES, kind: 'key')
+          gamepad_bindings = KeyBindings.new(gamepad_buttons, codes: GAMEPAD_BUTTON_CODES, kind: 'gamepad button')
+          @players = Players.new(
+            keyboard: Controls.new(key_bindings.controller),
+            gamepad: Gamepad.new(Controls.new(gamepad_bindings.controller))
+          )
+          @hotkeys.rebind(key_bindings.hotkeys, gamepad_buttons: gamepad_bindings.hotkeys)
+        end
+
         # Shows `message` over the picture for Notice::FRAMES_SHOWN frames.
         def notify(message)
           @notice.show(message)
@@ -172,17 +196,16 @@ module Ruby
         # are kept from the game until let go.
         def resume = start_over
 
-        # Draws the frame (and the overlay), reads the hotkeys and the menu's buttons pressed meanwhile (raylib polls its
-        # input events as the drawing ends), counts the frame, queues a frame of silence while paused and waits for the
-        # pacing.
+        # Draws the frame (and the overlay), reads the keys pressed, the buttons tapped, the hotkeys and the menu's buttons
+        # meanwhile (raylib polls its input events as the drawing ends), counts the frame, queues a frame of silence while
+        # paused and waits for the pacing.
         def present(frame_buffer)
           ::Raylib.BeginDrawing
           @picture.draw(frame_buffer, @source, @destination)
           draw_overlay if @hotkeys.frame_rate_shown?
           draw_notice
           ::Raylib.EndDrawing
-          @hotkeys.poll { ::Raylib.IsKeyPressed(it) }
-          @menu_combination.poll(RaylibInput)
+          read_presses
           @frame_rate.tick
           @notice.tick
           @audio_pacing.queue_silence if @audio_pacing && paused?
@@ -210,23 +233,26 @@ module Ruby
         def start_over
           @hotkeys.restart
           @menu_combination.restart
+          @button_taps.restart
           @held_over.hold(@players.button_states(RaylibInput))
         end
 
         def read_input(keys, gamepad_buttons)
-          key_bindings = KeyBindings.new(keys, codes: KEY_CODES, kind: 'key')
-          @players = players(key_bindings, gamepad_buttons)
-          @hotkeys = Hotkeys.new(key_bindings.hotkeys)
+          @hotkeys = Hotkeys.new({})
+          rebind(keys:, gamepad_buttons:)
           @menu_combination = MenuCombination.new(buttons: MENU_BUTTONS)
+          @button_taps = ButtonTaps.new(buttons: GAMEPAD_BUTTON_CODES.values, menu_buttons: MENU_BUTTONS)
           @held_over = HeldOver.new
+          @keys_pressed = []
         end
 
-        def players(key_bindings, gamepad_buttons)
-          gamepad_bindings = KeyBindings.new(gamepad_buttons, codes: GAMEPAD_BUTTON_CODES, kind: 'gamepad button')
-          Players.new(
-            keyboard: Controls.new(key_bindings.controller),
-            gamepad: Gamepad.new(Controls.new(gamepad_bindings.controller))
-          )
+        # The inputs of the frame just presented; the key queue is emptied every frame, so a capture never sees keys
+        # pressed before it began.
+        def read_presses
+          @keys_pressed = RaylibInput.keys_pressed.filter_map { KEY_NAMES[it] }
+          @button_taps.poll(RaylibInput)
+          @hotkeys.poll(taps: @button_taps.taps) { ::Raylib.IsKeyPressed(it) }
+          @menu_combination.poll(RaylibInput)
         end
 
         # Esc quits through the hotkeys, so raylib's own exit key ("default is ESC") is turned off.
