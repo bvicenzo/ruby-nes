@@ -8,7 +8,7 @@ require 'ruby/nes/command_line'
 # default file, ~/.config/ruby-nes/config.yml, which may not: then the text is empty and every key keeps its default.
 # The controls screen writes it back (plan 40, decision 1) whole and atomically, its folder created when missing, through
 # a link to a file elsewhere (a dotfiles folder); a file written by hand, one that does not start with
-# KeyConfig::HEADER, is first kept as `<file>.bak`.
+# Config::HEADER, is first kept as `<file>.bak`.
 RSpec.describe Ruby::Nes::CommandLine::ConfigFile do
   describe '.text' do
     let(:directory) { Dir.mktmpdir }
@@ -58,7 +58,7 @@ RSpec.describe Ruby::Nes::CommandLine::ConfigFile do
 
   describe '.write' do
     let(:directory) { Dir.mktmpdir }
-    let(:header) { Ruby::Nes::Frontends::KeyConfig::HEADER }
+    let(:header) { Ruby::Nes::Frontends::Config::HEADER }
     let(:text) { "#{header}keys:\n  quit: q\n" }
 
     after { FileUtils.remove_entry(directory) }

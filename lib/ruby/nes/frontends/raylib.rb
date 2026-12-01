@@ -12,7 +12,7 @@ require_relative 'gamepad'
 require_relative 'held_over'
 require_relative 'hotkeys'
 require_relative 'key_bindings'
-require_relative 'key_config'
+require_relative 'config'
 require_relative 'menu_combination'
 require_relative 'notice'
 require_relative 'players'
@@ -97,13 +97,13 @@ module Ruby
         end
 
         # `keys` maps actions to key names and `gamepad_buttons` controller buttons to gamepad button names
-        # (Frontends::KeyConfig); `gamepad_mappings`, SDL GameControllerDB lines for pads raylib does not know, are
+        # (Frontends::Config); `gamepad_mappings`, SDL GameControllerDB lines for pads raylib does not know, are
         # handed to raylib, which skips the lines it cannot read without saying so. `jit_name` is shown in the overlay.
         # The pacing is the audio's with `audio` and an audio device, the timer's otherwise, unless one is given.
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(
-          keys: KeyConfig::DEFAULTS,
-          gamepad_buttons: KeyConfig::GAMEPAD_DEFAULTS,
+          keys: Config::DEFAULTS,
+          gamepad_buttons: Config::GAMEPAD_DEFAULTS,
           gamepad_mappings: nil,
           viewport: DEFAULT_VIEWPORT,
           jit_name: 'none',
@@ -148,8 +148,8 @@ module Ruby
         # The names of the first gamepad's buttons tapped during the last frame (plan 40, decision 5).
         def buttons_tapped = @button_taps.taps.map { GAMEPAD_BUTTON_NAMES.fetch(it) }
 
-        # Binds the controllers and the hotkeys to `keys` and `gamepad_buttons` (Frontends::KeyConfig's), from the next
-        # frame on, keeping the hotkeys' pause and overlay; raises KeyConfig::InvalidConfig as `new` does.
+        # Binds the controllers and the hotkeys to `keys` and `gamepad_buttons` (Frontends::Config's), from the next
+        # frame on, keeping the hotkeys' pause and overlay; raises Config::InvalidConfig as `new` does.
         def rebind(keys:, gamepad_buttons:)
           key_bindings = KeyBindings.new(keys, codes: KEY_CODES, kind: 'key')
           gamepad_bindings = KeyBindings.new(gamepad_buttons, codes: GAMEPAD_BUTTON_CODES, kind: 'gamepad button')

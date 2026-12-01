@@ -2,7 +2,7 @@
 
 require 'ruby/nes/frontends/settings'
 
-# The controls screen's state (plan 40), from a Frontends::KeyConfig: told each frame the buttons pressed on controller
+# The controls screen's state (plan 40), from a Frontends::Config: told each frame the buttons pressed on controller
 # 1 and the inputs pressed (keys, and the first gamepad's buttons tapped), it does what the player asks in its menu
 # (Settings::Menu) on its bindings (Settings::Bindings) and says what happened, for the window to follow: a capture
 # begun, a change made, or the way back. While a capture is going on (Settings::Capture) the menu's buttons do nothing,
@@ -11,13 +11,13 @@ require 'ruby/nes/frontends/settings'
 # which the screen names. Its picture is Settings::Screen's.
 RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
   describe '#tick' do
-    subject(:editor) { described_class.new(key_config) }
+    subject(:editor) { described_class.new(config) }
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
-    let(:defaults) { Ruby::Nes::Frontends::KeyConfig::DEFAULTS }
+    let(:defaults) { Ruby::Nes::Frontends::Config::DEFAULTS }
 
     context 'when a capture is going on' do
-      let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+      let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
       context "but only the other device's inputs were pressed" do
         before { editor.tick(buttons.fetch(:a), keys_pressed: [], buttons_tapped: []) }
@@ -25,7 +25,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
         it 'changes nothing and goes on capturing', :aggregate_failures do
           expect(editor.tick(buttons.fetch(:b), keys_pressed: [], buttons_tapped: ['middle'])).to be_nil
           expect(editor).to be_capturing
-          expect(editor.key_config.keys).to eq(defaults)
+          expect(editor.config.keys).to eq(defaults)
         end
       end
 
@@ -40,7 +40,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
         it 'ends the capture, changing nothing', :aggregate_failures do
           expect(editor.tick(0, keys_pressed: [], buttons_tapped: [])).to be_nil
           expect(editor).not_to be_capturing
-          expect(editor.key_config.keys).to eq(defaults)
+          expect(editor.config.keys).to eq(defaults)
         end
       end
 
@@ -56,7 +56,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
             changed = editor.tick(0, keys_pressed: ['q'], buttons_tapped: ['left_trigger_1'])
 
             expect(changed).to eq(described_class::CHANGED)
-            expect(editor.key_config.gamepad_buttons).to include(b: ['left_trigger_1'])
+            expect(editor.config.gamepad_buttons).to include(b: ['left_trigger_1'])
             expect(editor).not_to be_capturing
           end
         end
@@ -68,7 +68,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
             changed = editor.tick(0, keys_pressed: ['left_control'], buttons_tapped: ['middle'])
 
             expect(changed).to eq(described_class::CHANGED)
-            expect(editor.key_config.keys).to eq(defaults.merge(a: ['left_control']))
+            expect(editor.config.keys).to eq(defaults.merge(a: ['left_control']))
             expect(editor).not_to be_capturing
           end
         end
@@ -77,7 +77,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
 
     context 'when no capture is going on' do
       context 'and the menu asks to go back' do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+        let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
         it 'goes back' do
           expect(editor.tick(buttons.fetch(:b), keys_pressed: [], buttons_tapped: []))
@@ -86,7 +86,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
       end
 
       context 'and it asks to capture' do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+        let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
         it 'begins a capture', :aggregate_failures do
           capturing = editor.tick(buttons.fetch(:a), keys_pressed: ['x'], buttons_tapped: [])
@@ -97,18 +97,18 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
       end
 
       context "and it asks for the action's defaults" do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  a: c\n") }
+        let(:config) { Ruby::Nes::Frontends::Config.parse("keys:\n  a: c\n") }
 
         it 'restores them', :aggregate_failures do
           changed = editor.tick(buttons.fetch(:select), keys_pressed: [], buttons_tapped: [])
 
           expect(changed).to eq(described_class::CHANGED)
-          expect(editor.key_config.keys).to eq(defaults)
+          expect(editor.config.keys).to eq(defaults)
         end
       end
 
       context "and it asks for the page's defaults" do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  a: c\n  quit: q\n") }
+        let(:config) { Ruby::Nes::Frontends::Config.parse("keys:\n  a: c\n  quit: q\n") }
 
         before do
           (Ruby::Nes::Frontends::Settings::Menu::ENTRIES.size - 1).times do
@@ -118,23 +118,23 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
 
         it 'restores them', :aggregate_failures do
           expect(editor.tick(buttons.fetch(:a), keys_pressed: [], buttons_tapped: [])).to eq(described_class::CHANGED)
-          expect(editor.key_config.keys).to eq(defaults)
+          expect(editor.config.keys).to eq(defaults)
         end
       end
 
       context 'and it asks for nothing' do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+        let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
         it 'changes nothing', :aggregate_failures do
           expect(editor.tick(0, keys_pressed: ['x'], buttons_tapped: [])).to be_nil
-          expect(editor.key_config.keys).to eq(defaults)
+          expect(editor.config.keys).to eq(defaults)
         end
       end
     end
   end
 
   describe '#cancel' do
-    subject(:editor) { described_class.new(Ruby::Nes::Frontends::KeyConfig.parse('')) }
+    subject(:editor) { described_class.new(Ruby::Nes::Frontends::Config.parse('')) }
 
     context 'when a capture is going on' do
       before do
@@ -146,19 +146,19 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
 
         expect(editor).not_to be_capturing
         expect(editor.tick(0, keys_pressed: ['q'], buttons_tapped: [])).to be_nil
-        expect(editor.key_config.keys).to eq(Ruby::Nes::Frontends::KeyConfig::DEFAULTS)
+        expect(editor.config.keys).to eq(Ruby::Nes::Frontends::Config::DEFAULTS)
       end
     end
   end
 
   describe '#picture' do
-    subject(:editor) { described_class.new(key_config) }
+    subject(:editor) { described_class.new(config) }
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
 
     context 'when a capture is going on' do
       context "and the page is the gamepad's" do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+        let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
         before do
           editor.tick(buttons.fetch(:left), keys_pressed: [], buttons_tapped: [])
@@ -176,7 +176,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
 
       context "and the page is the keyboard's" do
         context "and the menu's inputs are the defaults" do
-          let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+          let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
           before { editor.tick(buttons.fetch(:a), keys_pressed: [], buttons_tapped: []) }
 
@@ -193,8 +193,8 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
         end
 
         context 'and the config gave the menu other inputs' do
-          let(:key_config) do
-            Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  menu: tab\ngamepad:\n  menu: middle\n")
+          let(:config) do
+            Ruby::Nes::Frontends::Config.parse("keys:\n  menu: tab\ngamepad:\n  menu: middle\n")
           end
 
           before { editor.tick(buttons.fetch(:a), keys_pressed: [], buttons_tapped: []) }
@@ -208,7 +208,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
 
     context 'when no capture is going on' do
       context 'and the last capture took its input from another action' do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  previous_slot: right_control\n") }
+        let(:config) { Ruby::Nes::Frontends::Config.parse("keys:\n  previous_slot: right_control\n") }
 
         before do
           editor.tick(buttons.fetch(:a), keys_pressed: [], buttons_tapped: [])
@@ -234,7 +234,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
       end
 
       context 'and no input was taken from another action' do
-        let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
+        let(:config) { Ruby::Nes::Frontends::Config.parse('') }
 
         context "and the page is the gamepad's" do
           before { editor.tick(buttons.fetch(:right), keys_pressed: [], buttons_tapped: []) }

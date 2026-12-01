@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-require 'ruby/nes/frontends/key_config'
+require 'ruby/nes/frontends/config'
 
 # One section of the window's config file (plan 18, decision 7): `keys:` names keyboard keys, `gamepad:` gamepad buttons
 # (plan 36). Given what YAML loaded for it, it binds each action to a list of input names: the actions it names take
 # its names, the others keep their defaults, except the ones the section gives to another action (the file wins). The
 # section's actions are those of its defaults, here a small made-up set. Its changes are the inverse, for writing the file
 # back (plan 40, decision 1): the actions that differ from their defaults, as the section holds them in the file.
-RSpec.describe Ruby::Nes::Frontends::KeyConfig::Section do
+RSpec.describe Ruby::Nes::Frontends::Config::Bindings do
   describe '#bindings' do
     subject(:section) { described_class.new(name: 'keys', kind: 'key', defaults:) }
 
@@ -23,7 +23,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig::Section do
       context 'but it is not a mapping' do
         it 'raises InvalidConfig naming the section and its kind of input' do
           expect { section.bindings(%w[x z]) }
-            .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, 'keys: maps actions to key names')
+            .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, 'keys: maps actions to key names')
         end
       end
 
@@ -41,7 +41,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig::Section do
             let(:message) { 'keys: not actions: turbo, rewind (it takes a, b, start, pause)' }
 
             it 'raises InvalidConfig naming the section, every one of them and the actions it takes' do
-              expect { section.bindings(value) }.to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, message)
+              expect { section.bindings(value) }.to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, message)
             end
           end
 
@@ -51,7 +51,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig::Section do
 
               it 'raises InvalidConfig naming the section and the action' do
                 expect { section.bindings(value) }
-                  .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, /\Akeys: pause takes/)
+                  .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, /\Akeys: pause takes/)
               end
             end
 
@@ -60,7 +60,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig::Section do
 
               it 'raises InvalidConfig naming the section and the action' do
                 expect { section.bindings(value) }
-                  .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, /\Akeys: b takes/)
+                  .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, /\Akeys: b takes/)
               end
             end
 

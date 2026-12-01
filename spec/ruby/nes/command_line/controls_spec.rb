@@ -14,14 +14,14 @@ require 'ruby/nes/command_line'
 # window uses either way. Masks are in report order (Input::Controller::BUTTONS).
 RSpec.describe Ruby::Nes::CommandLine::Controls do
   describe '#open' do
-    subject(:controls) { described_class.new(key_config:, config_path:, default_config_path:, error_output:) }
+    subject(:controls) { described_class.new(config:, config_path:, default_config_path:, error_output:) }
 
     let(:directory) { Dir.mktmpdir }
     let(:config_path) { File.join(directory, 'config.yml') }
     let(:default_config_path) { File.join(directory, 'default.yml') }
     let(:error_output) { StringIO.new }
-    let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse('') }
-    let(:changed_config) { Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  quit: q\n") }
+    let(:config) { Ruby::Nes::Frontends::Config.parse('') }
+    let(:changed_config) { Ruby::Nes::Frontends::Config.parse("keys:\n  quit: q\n") }
 
     before { allow(Ruby::Nes::Frontends::Settings::Editor).to receive(:new).and_return(editor) }
 
@@ -29,7 +29,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
 
     context 'when the window stops running' do
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, running?: false, button_states: [0, 0]) }
-      let(:editor) { instance_double(Ruby::Nes::Frontends::Settings::Editor, key_config:, tick: nil) }
+      let(:editor) { instance_double(Ruby::Nes::Frontends::Settings::Editor, config:, tick: nil) }
 
       it 'tells the editor nothing and writes nothing', :aggregate_failures do
         controls.open(frontend)
@@ -64,7 +64,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
               capturing?: true,
               cancel: nil,
               tick: nil,
-              key_config:
+              config:
             )
           end
 
@@ -85,7 +85,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
         context 'and none is going on' do
           let(:editor) do
             instance_double(
-              Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, tick: nil, key_config:
+              Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, tick: nil, config:
             )
           end
 
@@ -106,7 +106,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
             Ruby::Nes::Frontends::Settings::Editor,
             picture: [0x0F],
             tick: Ruby::Nes::Frontends::Screens::Choices::BACK,
-            key_config:
+            config:
           )
         end
 
@@ -125,7 +125,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
             Ruby::Nes::Frontends::Settings::Editor,
             picture: [0x0F],
             tick: Ruby::Nes::Frontends::Screens::Choices::BACK,
-            key_config:
+            config:
           )
         end
 
@@ -145,7 +145,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
             Ruby::Nes::Frontends::Settings::Editor,
             picture: [0x0F],
             tick: Ruby::Nes::Frontends::Settings::Editor::CAPTURING,
-            key_config:
+            config:
           )
         end
 
@@ -168,7 +168,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
             Ruby::Nes::Frontends::Settings::Editor,
             picture: [0x0F],
             tick: Ruby::Nes::Frontends::Settings::Editor::CHANGED,
-            key_config: changed_config
+            config: changed_config
           )
         end
 
@@ -203,7 +203,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
 
       context 'and nothing changed' do
         let(:editor) do
-          instance_double(Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, key_config:)
+          instance_double(Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, config:)
         end
 
         it 'writes nothing and says nothing', :aggregate_failures do
@@ -217,7 +217,7 @@ RSpec.describe Ruby::Nes::CommandLine::Controls do
       context 'and the controls changed' do
         let(:editor) do
           instance_double(
-            Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, key_config: changed_config
+            Ruby::Nes::Frontends::Settings::Editor, picture: [0x0F], capturing?: false, config: changed_config
           )
         end
 

@@ -44,9 +44,9 @@ module Ruby
           # The action whose inputs cancel a capture (CommandLine::Controls).
           WAY_OUT = :menu
 
-          # Starts from `key_config` (Frontends::KeyConfig), which stays as it is.
-          def initialize(key_config)
-            @bindings = Bindings.new(key_config)
+          # Starts from `config` (Frontends::Config), which stays as it is.
+          def initialize(config)
+            @bindings = Bindings.new(config)
             @menu = Menu.new
             @screen = Screen.new
             @capture = nil
@@ -55,8 +55,8 @@ module Ruby
 
           def capturing? = !@capture.nil?
 
-          # The config of the bindings now, for the window and the file (Settings::Bindings#key_config).
-          def key_config = @bindings.key_config
+          # The config of the bindings now, for the window and the file (Settings::Bindings#config).
+          def config = @bindings.config
 
           # Screens::Choices::BACK, CAPTURING, CHANGED or nil, from the mask of the buttons pressed on controller 1 in
           # this frame and the names of the keys pressed and of the first gamepad's buttons tapped in it.

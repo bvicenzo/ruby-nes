@@ -3,16 +3,16 @@
 require 'ruby/nes/frontends/settings'
 
 # The controls the controls screen edits (plan 40), each device's (`:keys`, `:gamepad`) actions to the names of their
-# inputs, from a Frontends::KeyConfig. An input assigned to an action replaces the action's inputs (decision 2) and
+# inputs, from a Frontends::Config. An input assigned to an action replaces the action's inputs (decision 2) and
 # leaves the action that held it, as the config file's rule does; restoring an action's defaults takes them back from
 # the actions holding them, except from the menu action, which the screen never changes (decision 7). Its config is the file's to write, with the gamepad mappings and the ROMs folder it started
 # from.
 RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
   describe '#assign' do
-    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::KeyConfig.parse('')) }
+    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::Config.parse('')) }
 
-    let(:defaults) { Ruby::Nes::Frontends::KeyConfig::DEFAULTS }
-    let(:gamepad_defaults) { Ruby::Nes::Frontends::KeyConfig::GAMEPAD_DEFAULTS }
+    let(:defaults) { Ruby::Nes::Frontends::Config::DEFAULTS }
+    let(:gamepad_defaults) { Ruby::Nes::Frontends::Config::GAMEPAD_DEFAULTS }
 
     context 'when the input is held by no action' do
       it 'binds it alone to the action, from no other action, the other device untouched', :aggregate_failures do
@@ -56,9 +56,9 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
   end
 
   describe '#restore' do
-    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::KeyConfig.parse(text)) }
+    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::Config.parse(text)) }
 
-    let(:defaults) { Ruby::Nes::Frontends::KeyConfig::DEFAULTS }
+    let(:defaults) { Ruby::Nes::Frontends::Config::DEFAULTS }
 
     context 'when the action has no default input' do
       let(:text) { "keys:\n  quit: q\n" }
@@ -93,7 +93,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
 
       context 'but another action holds one of them' do
         let(:text) { "gamepad:\n  a: right_face_right\n  b: right_face_up\n" }
-        let(:gamepad_defaults) { Ruby::Nes::Frontends::KeyConfig::GAMEPAD_DEFAULTS }
+        let(:gamepad_defaults) { Ruby::Nes::Frontends::Config::GAMEPAD_DEFAULTS }
 
         it 'takes it back, that action keeping the rest' do
           bindings.restore(:gamepad, :a)
@@ -105,34 +105,34 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
   end
 
   describe '#restore_all' do
-    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::KeyConfig.parse(text)) }
+    subject(:bindings) { described_class.new(Ruby::Nes::Frontends::Config.parse(text)) }
 
     let(:text) { "keys:\n  a: z\n  quit: q\ngamepad:\n  pause: middle\n" }
 
     it "binds every action of the device to its defaults, the other device's as they were", :aggregate_failures do
       bindings.restore_all(:keys)
 
-      expect(bindings.inputs(:keys)).to eq(Ruby::Nes::Frontends::KeyConfig::DEFAULTS)
+      expect(bindings.inputs(:keys)).to eq(Ruby::Nes::Frontends::Config::DEFAULTS)
       expect(bindings.inputs(:gamepad)).to include(pause: ['middle'])
     end
   end
 
-  describe '#key_config' do
-    subject(:bindings) { described_class.new(key_config) }
+  describe '#config' do
+    subject(:bindings) { described_class.new(config) }
 
-    let(:key_config) { Ruby::Nes::Frontends::KeyConfig.parse("keys:\n  pause: space\nroms_directory: ~/nes\n") }
+    let(:config) { Ruby::Nes::Frontends::Config.parse("keys:\n  pause: space\nroms_directory: ~/nes\n") }
 
     context 'when an input was assigned' do
       before { bindings.assign(:gamepad, :reset, 'middle') }
 
       it "holds the new bindings, with the config's gamepad mappings and ROMs folder", :aggregate_failures do
-        expect(bindings.key_config.keys).to include(pause: ['space'])
-        expect(bindings.key_config.gamepad_buttons).to include(reset: ['middle'])
-        expect(bindings.key_config).to have_attributes(gamepad_mappings: nil, roms_directory: '~/nes')
+        expect(bindings.config.keys).to include(pause: ['space'])
+        expect(bindings.config.gamepad_buttons).to include(reset: ['middle'])
+        expect(bindings.config).to have_attributes(gamepad_mappings: nil, roms_directory: '~/nes')
       end
 
       it 'leaves the config it started from as it was' do
-        expect(key_config.gamepad_buttons).to include(reset: [])
+        expect(config.gamepad_buttons).to include(reset: [])
       end
     end
   end

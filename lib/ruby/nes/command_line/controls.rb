@@ -22,11 +22,11 @@ module Ruby
         # What the editor says after which the window's input starts over.
         STARTING_OVER = [Frontends::Settings::Editor::CAPTURING, Frontends::Settings::Editor::CHANGED].freeze
 
-        # `key_config` is the window's Frontends::KeyConfig, read from the file at `config_path`, or from the default
+        # `config` is the window's Frontends::Config, read from the file at `config_path`, or from the default
         # file when it is nil; warnings go to `error_output`.
-        def initialize(key_config:, config_path:, default_config_path:, error_output:)
-          @key_config = key_config
-          @written_text = key_config.text
+        def initialize(config:, config_path:, default_config_path:, error_output:)
+          @config = config
+          @written_text = config.text
           @config_path = config_path
           @default_config_path = default_config_path
           @error_output = error_output
@@ -34,9 +34,9 @@ module Ruby
 
         # Runs the screen in `frontend` (Frontends::Base) until it is left or the window stops.
         def open(frontend)
-          editor = Frontends::Settings::Editor.new(@key_config)
+          editor = Frontends::Settings::Editor.new(@config)
           run(editor, frontend)
-          save(editor.key_config, frontend)
+          save(editor.config, frontend)
         end
 
         private
@@ -64,18 +64,18 @@ module Ruby
         def follow(editor, button_presses, frontend)
           presses = button_presses.presses(frontend.button_states.first)
           outcome = editor.tick(presses, keys_pressed: frontend.keys_pressed, buttons_tapped: frontend.buttons_tapped)
-          rebind(editor.key_config, frontend) if outcome == Frontends::Settings::Editor::CHANGED
+          rebind(editor.config, frontend) if outcome == Frontends::Settings::Editor::CHANGED
           frontend.resume if STARTING_OVER.include?(outcome)
           outcome
         end
 
-        def rebind(key_config, frontend)
-          frontend.rebind(keys: key_config.keys, gamepad_buttons: key_config.gamepad_buttons)
+        def rebind(config, frontend)
+          frontend.rebind(keys: config.keys, gamepad_buttons: config.gamepad_buttons)
         end
 
-        def save(key_config, frontend)
-          @key_config = key_config
-          text = key_config.text
+        def save(config, frontend)
+          @config = config
+          text = config.text
           return if text == @written_text
 
           ConfigFile.write(text, @config_path, default_path: @default_config_path)

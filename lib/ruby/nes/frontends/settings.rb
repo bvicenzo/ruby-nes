@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'key_config'
+require_relative 'config'
 require_relative 'screens'
 
 module Ruby

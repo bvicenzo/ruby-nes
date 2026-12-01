@@ -43,7 +43,7 @@ module Ruby
       #   controls screen to capture (plan 40); none by default;
       # - `buttons_tapped`: the names of the first gamepad's buttons tapped during the last frame (Frontends::ButtonTaps,
       #   plan 40, decision 5); none by default;
-      # - `rebind(keys:, gamepad_buttons:)`: new bindings from the controls screen, as Frontends::KeyConfig gives them,
+      # - `rebind(keys:, gamepad_buttons:)`: new bindings from the controls screen, as Frontends::Config gives them,
       #   used from the next frame on (plan 40); nothing by default;
       # - `close`: once the run ends, however it ends, releases what the frontend opened (a window, an audio device;
       #   plan 17); nothing by default.

@@ -12,7 +12,7 @@ module Ruby
         class Menu
           BUTTONS = Input::Controller::BUTTONS
           DEVICES = %i[keys gamepad].freeze
-          ENTRIES = [*KeyConfig::DEFAULTS.keys, :defaults].freeze
+          ENTRIES = [*Config::DEFAULTS.keys, :defaults].freeze
           FIXED = Bindings::FIXED
           # The entries Select restores nothing on.
           WITHOUT_DEFAULTS = [*FIXED, :defaults].freeze

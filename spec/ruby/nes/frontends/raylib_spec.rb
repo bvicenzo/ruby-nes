@@ -374,8 +374,8 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
 
       it 'drives that button from it' do
         frontend.rebind(
-          keys: Ruby::Nes::Frontends::KeyConfig::DEFAULTS.merge(a: ['c']),
-          gamepad_buttons: Ruby::Nes::Frontends::KeyConfig::GAMEPAD_DEFAULTS
+          keys: Ruby::Nes::Frontends::Config::DEFAULTS.merge(a: ['c']),
+          gamepad_buttons: Ruby::Nes::Frontends::Config::GAMEPAD_DEFAULTS
         )
 
         expect(frontend.button_states).to eq([Ruby::Nes::Input::Controller::BUTTONS.fetch(:a), 0])
@@ -397,8 +397,8 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
 
       it 'drives that hotkey from it, as the button is let go' do
         frontend.rebind(
-          keys: Ruby::Nes::Frontends::KeyConfig::DEFAULTS,
-          gamepad_buttons: Ruby::Nes::Frontends::KeyConfig::GAMEPAD_DEFAULTS.merge(pause: ['middle'])
+          keys: Ruby::Nes::Frontends::Config::DEFAULTS,
+          gamepad_buttons: Ruby::Nes::Frontends::Config::GAMEPAD_DEFAULTS.merge(pause: ['middle'])
         )
         2.times { frontend.present(Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x0F)) }
 

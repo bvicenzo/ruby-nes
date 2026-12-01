@@ -5,19 +5,19 @@ module Ruby
     module Frontends
       module Settings
         # The controls the controls screen edits (plan 40): each device's actions to the names of their inputs, from a
-        # Frontends::KeyConfig, `:keys` its `keys:` and `:gamepad` its `gamepad:`. An input assigned to an action
+        # Frontends::Config, `:keys` its `keys:` and `:gamepad` its `gamepad:`. An input assigned to an action
         # replaces its inputs (decision 2) and leaves the action that held it, as the config file's rule does
-        # (KeyConfig::Section); restoring an action's defaults takes them back from the actions holding them, except
+        # (Config::Bindings); restoring an action's defaults takes them back from the actions holding them, except
         # from the FIXED ones, which the screen never changes (decision 7). Off the hot path: once per change.
         class Bindings
-          DEFAULTS = { keys: KeyConfig::DEFAULTS, gamepad: KeyConfig::GAMEPAD_DEFAULTS }.freeze
+          DEFAULTS = { keys: Config::DEFAULTS, gamepad: Config::GAMEPAD_DEFAULTS }.freeze
           # The way out of the menus, which keeps its inputs.
           FIXED = [:menu].freeze
 
-          # Starts from `key_config`, which stays as it is.
-          def initialize(key_config)
-            @key_config = key_config
-            @inputs = { keys: key_config.keys, gamepad: key_config.gamepad_buttons }.transform_values do |actions|
+          # Starts from `config`, which stays as it is.
+          def initialize(config)
+            @config = config
+            @inputs = { keys: config.keys, gamepad: config.gamepad_buttons }.transform_values do |actions|
               actions.transform_values(&:dup)
             end
           end
@@ -49,12 +49,12 @@ module Ruby
           end
 
           # The config file's to write: these bindings, with the gamepad mappings and the ROMs folder it started from.
-          def key_config
-            KeyConfig.new(
+          def config
+            Config.new(
               keys: inputs(:keys).transform_values(&:dup),
               gamepad_buttons: inputs(:gamepad).transform_values(&:dup),
-              gamepad_mappings: @key_config.gamepad_mappings,
-              roms_directory: @key_config.roms_directory
+              gamepad_mappings: @config.gamepad_mappings,
+              roms_directory: @config.roms_directory
             )
           end
         end

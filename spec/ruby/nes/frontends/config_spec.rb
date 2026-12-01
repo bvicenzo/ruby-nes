@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
-require 'ruby/nes/frontends/key_config'
+require 'ruby/nes/frontends/config'
 
 # The window's controls as the config file sets them (plan 18, decision 7; plan 36): a `keys:` section mapping each
 # action, a controller button or a hotkey, to keyboard keys; a `gamepad:` section mapping the same actions to gamepad
 # buttons, the hotkeys with none by default (plan 40, decision 3); and `gamepad_mappings:`, text in the SDL
 # GameControllerDB format for pads raylib does not know (plan 36, decision 4); and `roms_directory:`, the folder the ROM
-# browser lists when the command line names none (plan 37, decision 1). Each section's rules are KeyConfig::Section's;
+# browser lists when the command line names none (plan 37, decision 1). Each section's rules are Config::Bindings's;
 # anything else in the file is an error that names what is wrong. Its text is the file as the program writes it back
 # (plan 40, decision 1): a header, then only what differs from the defaults.
-RSpec.describe Ruby::Nes::Frontends::KeyConfig do
+RSpec.describe Ruby::Nes::Frontends::Config do
   describe '.parse' do
     context 'when the text cannot be loaded as YAML' do
       let(:text) { "keys:\n  a: [x\n" }
@@ -21,12 +21,12 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
 
     context 'when the text is empty' do
       it 'keeps every default key and gamepad button, without gamepad mappings or a ROMs folder', :aggregate_failures do
-        key_config = described_class.parse('')
+        config = described_class.parse('')
 
-        expect(key_config.keys).to eq(described_class::DEFAULTS)
-        expect(key_config.gamepad_buttons).to eq(described_class::GAMEPAD_DEFAULTS)
-        expect(key_config.gamepad_mappings).to be_nil
-        expect(key_config.roms_directory).to be_nil
+        expect(config.keys).to eq(described_class::DEFAULTS)
+        expect(config.gamepad_buttons).to eq(described_class::GAMEPAD_DEFAULTS)
+        expect(config.gamepad_mappings).to be_nil
+        expect(config.roms_directory).to be_nil
       end
     end
 
@@ -123,43 +123,43 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
 
   describe '#unbound_actions' do
     context 'when every action has a key' do
-      subject(:key_config) { described_class.parse("keys:\n  quit: q\n") }
+      subject(:config) { described_class.parse("keys:\n  quit: q\n") }
 
       it 'is empty' do
-        expect(key_config.unbound_actions).to be_empty
+        expect(config.unbound_actions).to be_empty
       end
     end
 
     context 'when actions are left without a key' do
       # Quit has no key by default (plan 38, decision 2): naming it would warn at every start.
       context 'and an action has no key by default' do
-        subject(:key_config) { described_class.parse("keys:\n  pause: space\n") }
+        subject(:config) { described_class.parse("keys:\n  pause: space\n") }
 
         it 'leaves it out' do
-          expect(key_config.unbound_actions).to be_empty
+          expect(config.unbound_actions).to be_empty
         end
       end
 
       context 'and actions had a key by default' do
-        subject(:key_config) { described_class.parse("keys:\n  a: z\n  quit: escape\n  reset: []\n") }
+        subject(:config) { described_class.parse("keys:\n  a: z\n  quit: escape\n  reset: []\n") }
 
         it 'names them' do
-          expect(key_config.unbound_actions).to contain_exactly(:b, :menu, :reset)
+          expect(config.unbound_actions).to contain_exactly(:b, :menu, :reset)
         end
       end
     end
 
     context 'when actions are left without a gamepad button only' do
-      subject(:key_config) { described_class.parse("gamepad:\n  start: []\n") }
+      subject(:config) { described_class.parse("gamepad:\n  start: []\n") }
 
       it 'is empty' do
-        expect(key_config.unbound_actions).to be_empty
+        expect(config.unbound_actions).to be_empty
       end
     end
   end
 
   describe '#text' do
-    subject(:key_config) { described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:) }
+    subject(:config) { described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:) }
 
     context 'when nothing differs from the defaults and no text section is given' do
       let(:keys) { described_class::DEFAULTS }
@@ -168,7 +168,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
       let(:roms_directory) { nil }
 
       it 'is the header alone' do
-        expect(key_config.text).to eq(described_class::HEADER)
+        expect(config.text).to eq(described_class::HEADER)
       end
     end
 
@@ -181,7 +181,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
         let(:keys) { described_class::DEFAULTS.merge(pause: ['space']) }
 
         it 'leaves them out' do
-          expect(YAML.safe_load(key_config.text)).to eq({ 'keys' => { 'pause' => 'space' } })
+          expect(YAML.safe_load(config.text)).to eq({ 'keys' => { 'pause' => 'space' } })
         end
       end
 
@@ -189,7 +189,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
         let(:keys) { described_class::DEFAULTS.merge(quit: ['q']) }
 
         it 'writes its name' do
-          expect(key_config.text).to end_with("keys:\n  quit: q\n")
+          expect(config.text).to end_with("keys:\n  quit: q\n")
         end
       end
 
@@ -197,7 +197,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
         let(:keys) { described_class::DEFAULTS.merge(b: %w[z left_control]) }
 
         it 'writes them as a list' do
-          expect(YAML.safe_load(key_config.text).dig('keys', 'b')).to eq(%w[z left_control])
+          expect(YAML.safe_load(config.text).dig('keys', 'b')).to eq(%w[z left_control])
         end
       end
 
@@ -205,7 +205,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
         let(:keys) { described_class::DEFAULTS.merge(reset: []) }
 
         it 'writes an empty list' do
-          expect(YAML.safe_load(key_config.text).dig('keys', 'reset')).to eq([])
+          expect(YAML.safe_load(config.text).dig('keys', 'reset')).to eq([])
         end
       end
     end
@@ -220,11 +220,11 @@ RSpec.describe Ruby::Nes::Frontends::KeyConfig do
       let(:roms_directory) { '~/games/nes' }
 
       it 'starts with the header' do
-        expect(key_config.text).to start_with(described_class::HEADER)
+        expect(config.text).to start_with(described_class::HEADER)
       end
 
       it 'is read back by .parse as the same config', :aggregate_failures do
-        read_back = described_class.parse(key_config.text)
+        read_back = described_class.parse(config.text)
 
         expect(read_back.keys).to eq(keys)
         expect(read_back.gamepad_buttons).to eq(gamepad_buttons)

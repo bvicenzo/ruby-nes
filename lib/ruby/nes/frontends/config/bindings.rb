@@ -3,14 +3,14 @@
 module Ruby
   module Nes
     module Frontends
-      class KeyConfig
+      class Config
         # One section of the config file (plan 18, decision 7): `keys:` names keyboard keys, `gamepad:` gamepad buttons
         # (plan 36). Each of its actions takes an input name or a list of them; an empty list leaves it without one.
         # Actions the section does not name keep their defaults, except the inputs the section gives to another action:
         # the file wins, so `a: z` leaves B, whose default is Z, without a key. Input names are the graphics library's:
         # Frontends::KeyBindings turns them into codes. Off the hot path: read once, written as the controls screen
         # closes.
-        class Section
+        class Bindings
           # `name` is the section's in the file, `kind` names its inputs in the errors (`key`, `gamepad button`), and
           # `defaults` maps each action it takes to its default input names.
           def initialize(name:, kind:, defaults:)

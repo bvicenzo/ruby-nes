@@ -2,7 +2,7 @@
 
 require 'ruby/nes/frontends/key_bindings'
 
-# The inputs of a Frontends::KeyConfig section turned into the graphics library's codes (plan 18, decision 7): the
+# The inputs of a Frontends::Config section turned into the graphics library's codes (plan 18, decision 7): the
 # keyboard's keys, or a gamepad's buttons (plan 36), named as `kind` in the errors. They are split between the
 # controller's buttons (for Frontends::Controls) and the hotkeys (for Frontends::Hotkeys). An input drives one action
 # only. The library's names and codes here are a small made-up table.
@@ -15,7 +15,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyBindings do
 
       it 'raises InvalidConfig naming it, its action and the kind of input' do
         expect { described_class.new(keys, codes:, kind: 'gamepad button') }
-          .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, '"zed" (b) is not a gamepad button name')
+          .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, '"zed" (b) is not a gamepad button name')
       end
     end
 
@@ -25,7 +25,7 @@ RSpec.describe Ruby::Nes::Frontends::KeyBindings do
 
         it 'raises InvalidConfig naming the input and both actions' do
           expect { described_class.new(keys, codes:, kind: 'key') }
-            .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, /"z".*b.*pause/)
+            .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, /"z".*b.*pause/)
         end
       end
 

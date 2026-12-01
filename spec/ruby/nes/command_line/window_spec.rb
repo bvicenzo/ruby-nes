@@ -54,7 +54,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
         it 'raises InvalidConfig, opening no window', :aggregate_failures do
           expect { window.run(console, options, jit_name: 'yjit') }
-            .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, /turbo/)
+            .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, /turbo/)
           expect(open_window).not_to have_received(:call)
         end
       end
@@ -173,7 +173,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
                 it 'gives the controls screen the config read and its file' do
                   expect(Ruby::Nes::CommandLine::Controls).to have_received(:new).with(
-                    key_config: an_object_having_attributes(keys: a_hash_including(pause: ['space'])),
+                    config: an_object_having_attributes(keys: a_hash_including(pause: ['space'])),
                     config_path:,
                     default_config_path:,
                     error_output:
@@ -243,7 +243,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
         it 'raises InvalidConfig naming the section, opening no window', :aggregate_failures do
           expect { window.browse(options, jit_name: 'yjit') }
-            .to raise_error(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, /roms_directory: .*nobody-at-all/)
+            .to raise_error(Ruby::Nes::Frontends::Config::InvalidConfig, /roms_directory: .*nobody-at-all/)
           expect(open_window).not_to have_received(:call)
         end
       end

@@ -2,7 +2,7 @@
 
 require 'yaml'
 require_relative 'hotkeys'
-require_relative 'key_config/section'
+require_relative 'config/bindings'
 
 module Ruby
   module Nes
@@ -20,13 +20,13 @@ module Ruby
       #
       # `keys:` binds each action, a controller button (Input::Controller::BUTTONS) or a hotkey (Hotkeys::ACTIONS), to
       # keyboard keys; `gamepad:` binds the same actions to gamepad buttons, the hotkeys with none by default (plan 40,
-      # decision 3). Both follow KeyConfig::Section's rules, from DEFAULTS and GAMEPAD_DEFAULTS. Names are the graphics
+      # decision 3). Both follow Config::Bindings's rules, from DEFAULTS and GAMEPAD_DEFAULTS. Names are the graphics
       # library's: Frontends::KeyBindings turns them into codes. `gamepad_mappings:` is text in the SDL
       # GameControllerDB format, one pad per line, for pads the library does not know (plan 36, decision 4).
       # `roms_directory:` is the folder the ROM browser lists when the command line names none, kept as written (plan
       # 37, decision 1). `text` is the file as the controls screen writes it back (plan 40, decision 1). Off the hot
       # path: read once, written as the controls screen closes.
-      class KeyConfig
+      class Config
         # The file cannot be used: the message says why.
         class InvalidConfig < Error; end
 
@@ -84,8 +84,8 @@ module Ruby
           # file written by hand is kept beside this one, its name followed by .bak.
         TEXT
         DOCUMENT_START = "---\n"
-        KEY_SECTION = Section.new(name: KEYS, kind: 'key', defaults: DEFAULTS)
-        GAMEPAD_SECTION = Section.new(name: GAMEPAD, kind: 'gamepad button', defaults: GAMEPAD_DEFAULTS)
+        KEY_BINDINGS = Bindings.new(name: KEYS, kind: 'key', defaults: DEFAULTS)
+        GAMEPAD_BINDINGS = Bindings.new(name: GAMEPAD, kind: 'gamepad button', defaults: GAMEPAD_DEFAULTS)
 
         # Each action to the names of its keys, and each controller button to the names of its gamepad buttons.
         attr_reader :keys, :gamepad_buttons
@@ -98,8 +98,8 @@ module Ruby
         def self.parse(text)
           document = sections(load_yaml(text) || {})
           new(
-            keys: KEY_SECTION.bindings(document[KEYS]),
-            gamepad_buttons: GAMEPAD_SECTION.bindings(document[GAMEPAD]),
+            keys: KEY_BINDINGS.bindings(document[KEYS]),
+            gamepad_buttons: GAMEPAD_BINDINGS.bindings(document[GAMEPAD]),
             gamepad_mappings: text(document, GAMEPAD_MAPPINGS, 'the text of SDL GameControllerDB lines'),
             roms_directory: text(document, ROMS_DIRECTORY, 'the path of a folder')
           )
@@ -144,11 +144,11 @@ module Ruby
 
         # The config file's YAML text (plan 40, decision 1): HEADER, then the actions of `keys:` and `gamepad:` that
         # differ from their defaults, a single input as its name, and the text sections as read. A section with nothing
-        # to write is left out. KeyConfig.parse reads it back as the same config.
+        # to write is left out. Config.parse reads it back as the same config.
         def text
           document = {
-            KEYS => file_section(KEY_SECTION.changes(@keys)),
-            GAMEPAD => file_section(GAMEPAD_SECTION.changes(@gamepad_buttons)),
+            KEYS => file_section(KEY_BINDINGS.changes(@keys)),
+            GAMEPAD => file_section(GAMEPAD_BINDINGS.changes(@gamepad_buttons)),
             GAMEPAD_MAPPINGS => @gamepad_mappings,
             ROMS_DIRECTORY => @roms_directory
           }.reject { |_section, value| value.nil? || value.empty? }

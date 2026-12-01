@@ -92,7 +92,7 @@ RSpec.describe Ruby::Nes::CommandLine do
 
             before do
               allow(window).to receive(:browse)
-                .and_raise(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, 'not actions: turbo')
+                .and_raise(Ruby::Nes::Frontends::Config::InvalidConfig, 'not actions: turbo')
             end
 
             it 'prints the reason and fails', :aggregate_failures do
@@ -227,7 +227,7 @@ RSpec.describe Ruby::Nes::CommandLine do
 
               before do
                 allow(window).to receive(:run)
-                  .and_raise(Ruby::Nes::Frontends::KeyConfig::InvalidConfig, 'not actions: turbo')
+                  .and_raise(Ruby::Nes::Frontends::Config::InvalidConfig, 'not actions: turbo')
               end
 
               it 'prints the reason and fails', :aggregate_failures do
