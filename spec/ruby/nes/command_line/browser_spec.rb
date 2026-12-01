@@ -19,13 +19,14 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
   describe '#run' do
     context 'when the player leaves the list at once' do
       subject(:browser) do
-        described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+        described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:)
       end
 
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, running?: false, present: nil) }
       let(:folder) { '/roms' }
       let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
       let(:error_output) { StringIO.new }
+      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
 
       it 'shows nothing' do
         browser.run
@@ -37,7 +38,9 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
     context 'when the list is shown' do
       context 'but the window is paused' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
         end
 
         let(:frontend) do
@@ -53,6 +56,7 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
         let(:folder) { '/home/player/roms' }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
 
         before { allow(frontend).to receive(:running?).and_return(true, false) }
 
@@ -66,7 +70,9 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
 
       context 'and the window is not paused' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
         end
 
         let(:frontend) do
@@ -82,6 +88,7 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
         let(:folder) { '/home/player/roms' }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
 
         before { allow(frontend).to receive(:running?).and_return(true, false) }
 
@@ -99,12 +106,15 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
     context "when the player opens the list's menu" do
       context 'and closes the window in it' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
         end
 
         let(:folder) { '/home/player/roms' }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:frontend) do
           instance_double(
             Ruby::Nes::Frontends::Base,
@@ -132,12 +142,15 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
 
       context 'and chooses to quit' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
         end
 
         let(:folder) { '/home/player/roms' }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:list_menu) { instance_double(Ruby::Nes::Frontends::Pause::Menu) }
         let(:frontend) do
           instance_double(
@@ -158,25 +171,96 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
           allow(frontend).to receive(:running?).and_return(true, false)
         end
 
-        it 'opens it over the list, with RESUME and QUIT, and ends the session', :aggregate_failures do
+        it 'opens it over the list, with RESUME, CONTROLS and QUIT, and ends the session', :aggregate_failures do
           no_roms_list = satisfy { ScreenText.rows(it)[13] == '           NO ROMS IN           ' }
           browser.run
 
           expect(Ruby::Nes::Frontends::Pause::Menu).to have_received(:new)
-            .with(entries: %i[resume quit], background: no_roms_list)
+            .with(entries: %i[resume controls quit], background: no_roms_list, focus: :resume)
           expect(Ruby::Nes::CommandLine::MenuLoop).to have_received(:run).with(frontend:, menu: list_menu)
           expect(frontend).to have_received(:quit)
         end
       end
 
-      context 'and chooses to resume' do
+      context 'and chooses the controls' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
         end
 
         let(:folder) { '/home/player/roms' }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls, open: nil) }
+        let(:controls_choice) { Ruby::Nes::Frontends::Pause::Choice.new(action: :controls, slot: nil) }
+
+        before do
+          allow(Ruby::Nes::Frontends::Pause::Menu).to receive(:new)
+          allow(Ruby::Nes::CommandLine::MenuLoop).to receive(:run)
+            .and_return(controls_choice, Ruby::Nes::Frontends::Pause::Choice.new(action: :quit, slot: nil))
+        end
+
+        context 'but the window stops running in the controls screen' do
+          let(:frontend) do
+            instance_double(
+              Ruby::Nes::Frontends::Base,
+              button_states: [0, 0],
+              queue_silence: nil,
+              paused?: false,
+              present: nil,
+              menu_requested?: true,
+              quit: nil
+            )
+          end
+
+          before { allow(frontend).to receive(:running?).and_return(true, false) }
+
+          it 'opens the controls screen and nothing more', :aggregate_failures do
+            browser.run
+
+            expect(controls).to have_received(:open).with(frontend)
+            expect(Ruby::Nes::CommandLine::MenuLoop).to have_received(:run).once
+          end
+        end
+
+        context 'and the window runs as the controls screen is left' do
+          let(:frontend) do
+            instance_double(
+              Ruby::Nes::Frontends::Base,
+              button_states: [0, 0],
+              queue_silence: nil,
+              paused?: false,
+              present: nil,
+              menu_requested?: true,
+              quit: nil
+            )
+          end
+
+          before { allow(frontend).to receive(:running?).and_return(true, true, false) }
+
+          it "opens the controls screen, then the list's menu again, the focus on CONTROLS", :aggregate_failures do
+            browser.run
+
+            expect(controls).to have_received(:open).with(frontend)
+            expect(Ruby::Nes::Frontends::Pause::Menu).to have_received(:new).with(hash_including(focus: :controls))
+            expect(Ruby::Nes::CommandLine::MenuLoop).to have_received(:run).twice
+            expect(frontend).to have_received(:quit)
+          end
+        end
+      end
+
+      context 'and chooses to resume' do
+        subject(:browser) do
+          described_class.new(
+            frontend:, folder:, roms: [], directory:, audio_sample_rate: nil, error_output:, controls:
+          )
+        end
+
+        let(:folder) { '/home/player/roms' }
+        let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
+        let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:frontend) do
           instance_double(
             Ruby::Nes::Frontends::Base,
@@ -212,13 +296,14 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
 
       context 'but its game cannot be started' do
         subject(:browser) do
-          described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:)
+          described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:, controls:)
         end
 
         let(:folder) { Dir.mktmpdir }
         let(:data_home) { Dir.mktmpdir }
         let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         # A header that declares 16 KiB of PRG ROM, and nothing after it.
         let(:roms) do
           File.binwrite(File.join(folder, 'Short.nes'), Cartridges.ines_image(prg_rom: Array.new(16_384, 0))[0, 16])
@@ -259,13 +344,14 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
       context 'and its game starts' do
         context 'but its battery save cannot be written as it closes' do
           subject(:browser) do
-            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:)
+            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:, controls:)
           end
 
           let(:folder) { Dir.mktmpdir }
           let(:data_home) { Dir.mktmpdir }
           let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
           let(:error_output) { StringIO.new }
+          let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
           let(:roms) do
             File.binwrite(File.join(folder, 'Zelda.nes'), Cartridges.ines_image(prg_rom: Array.new(16_384, 0)))
             Ruby::Nes::Frontends::Browser::RomList.scan(folder, directory:)
@@ -307,13 +393,14 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
 
         context 'and the player closes the window in it' do
           subject(:browser) do
-            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:)
+            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:, controls:)
           end
 
           let(:folder) { Dir.mktmpdir }
           let(:data_home) { Dir.mktmpdir }
           let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
           let(:error_output) { StringIO.new }
+          let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
           let(:roms) do
             File.binwrite(File.join(folder, 'Zelda.nes'), Cartridges.ines_image(prg_rom: Array.new(16_384, 0)))
             Ruby::Nes::Frontends::Browser::RomList.scan(folder, directory:)
@@ -340,12 +427,13 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
 
         context 'and it is played' do
           subject(:browser) do
-            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:)
+            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:, controls:)
           end
 
           let(:folder) { Dir.mktmpdir }
           let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
           let(:error_output) { StringIO.new }
+          let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
           let(:roms) do
             File.binwrite(File.join(folder, 'Zelda.nes'), Cartridges.ines_image(prg_rom: Array.new(16_384, 0)))
             Ruby::Nes::Frontends::Browser::RomList.scan(folder, directory:)
@@ -363,20 +451,22 @@ RSpec.describe Ruby::Nes::CommandLine::Browser do
           it 'plays it as a game started from the list, whose pause menu leads back to it', :aggregate_failures do
             browser.run
 
-            expect(Ruby::Nes::CommandLine::Game).to have_received(:new).with(hash_including(back_to_list: true))
+            expect(Ruby::Nes::CommandLine::Game).to have_received(:new)
+              .with(hash_including(back_to_list: true, controls:))
             expect(game).to have_received(:play).with(frontend)
           end
         end
 
         context 'and the player leaves it' do
           subject(:browser) do
-            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:)
+            described_class.new(frontend:, folder:, roms:, directory:, audio_sample_rate: nil, error_output:, controls:)
           end
 
           let(:folder) { Dir.mktmpdir }
           let(:data_home) { Dir.mktmpdir }
           let(:directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
           let(:error_output) { StringIO.new }
+          let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
           let(:down) { Ruby::Nes::Input::Controller::BUTTONS.fetch(:down) }
           # Listed before the second game's battery save is there.
           let(:roms) do

@@ -13,6 +13,8 @@ require 'ruby/nes/command_line'
 # `ruby-nes ROM` plays one game in it (CommandLine::Game): the game's battery save (plan 34) is loaded before the window
 # opens, so a refused save opens no window, and written when the game is closed, before the window closes.
 #
+# Both hand the window's controls screen (CommandLine::Controls, plan 40) the config read and the file it writes to.
+#
 # `ruby-nes [FOLDER]` opens the ROM browser in it (plan 37, CommandLine::Browser) on the ROMs of the folder named on
 # the command line, else the config's `roms_directory:`, its `~` expanded, else `roms` under the current directory; a
 # folder that cannot be read opens no window.
@@ -143,6 +145,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                   config = "keys:\n  pause: space\ngamepad:\n  a: right_trigger_1\ngamepad_mappings: 0300,Pad\n"
                   File.write(config_path, config)
                   allow(Ruby::Nes::CommandLine::Game).to receive(:new).and_return(game)
+                  allow(Ruby::Nes::CommandLine::Controls).to receive(:new).and_call_original
                   window.run(console, options, jit_name: 'zjit')
                 end
 
@@ -158,9 +161,23 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                 end
 
                 it "plays the ROM's game in it, its saves in the saves directory", :aggregate_failures do
-                  expect(Ruby::Nes::CommandLine::Game).to have_received(:new)
-                    .with(console:, rom_path: 'game.nes', directory: saves_directory, error_output:)
+                  expect(Ruby::Nes::CommandLine::Game).to have_received(:new).with(
+                    console:,
+                    rom_path: 'game.nes',
+                    directory: saves_directory,
+                    error_output:,
+                    controls: an_instance_of(Ruby::Nes::CommandLine::Controls)
+                  )
                   expect(game).to have_received(:play).with(frontend)
+                end
+
+                it 'gives the controls screen the config read and its file' do
+                  expect(Ruby::Nes::CommandLine::Controls).to have_received(:new).with(
+                    key_config: an_object_having_attributes(keys: a_hash_including(pause: ['space'])),
+                    config_path:,
+                    default_config_path:,
+                    error_output:
+                  )
                 end
 
                 it 'closes the game, then the window', :aggregate_failures do
@@ -284,7 +301,8 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
               roms: [an_object_having_attributes(path: File.join(folder, 'Zelda.nes'))],
               directory: saves_directory,
               audio_sample_rate: nil,
-              error_output:
+              error_output:,
+              controls: an_instance_of(Ruby::Nes::CommandLine::Controls)
             )
             expect(browser).to have_received(:run)
           end

@@ -9,19 +9,20 @@ require 'ruby/nes/command_line'
 # kept by a Saves::BatteryKeeper the driver tells each frame (Frontends::Driver), and written when the game is closed,
 # however it ends; a refused save is never written over. Its save states (plan 35) are kept by a Saves::StateSlots the
 # driver hands each state action the frontend asks for, and which its pause menu (CommandLine::Pause, plan 38) saves and
-# loads through; the menu offers BACK TO THE LIST only for a game started from the ROM list. The keeper decides when to
-# write: here a stand-in, but for a real dump without battery RAM, whose game must leave no file in the temporary data
-# directory.
+# loads through; the menu opens the window's controls screen (CommandLine::Controls, plan 40) and offers BACK TO THE
+# LIST only for a game started from the ROM list. The keeper decides when to write: here a stand-in, but for a real
+# dump without battery RAM, whose game must leave no file in the temporary data directory.
 RSpec.describe Ruby::Nes::CommandLine::Game do
   describe '#load' do
     context 'when the battery save is refused' do
       subject(:game) do
-        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
       end
 
       let(:data_home) { Dir.mktmpdir }
       let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
       let(:error_output) { StringIO.new }
+      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
       let(:console) { Ruby::Nes::Console.new(Cartridges.build(battery: true)) }
 
       before do
@@ -38,11 +39,12 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
 
     context 'when it is not' do
       subject(:game) do
-        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
       end
 
       let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
       let(:error_output) { StringIO.new }
+      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
       let(:console) { instance_double(Ruby::Nes::Console) }
       let(:battery_keeper) { instance_double(Ruby::Nes::Saves::BatteryKeeper, load: nil) }
 
@@ -62,12 +64,13 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
     context 'when the game plays a frame' do
       context 'and the player saves a state before it' do
         subject(:game) do
-          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
         end
 
         let(:data_home) { Dir.mktmpdir }
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:console) { Ruby::Nes::Console.new(Cartridges.build) }
         let(:frontend) do
           instance_double(
@@ -101,11 +104,12 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
 
       context 'and the game has battery RAM' do
         subject(:game) do
-          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
         end
 
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:console) { Ruby::Nes::Console.new(Cartridges.build(battery: true)) }
         let(:battery_keeper) { instance_double(Ruby::Nes::Saves::BatteryKeeper, load: nil, frame_ran: nil) }
         let(:frontend) do
@@ -139,12 +143,18 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
       context 'and the game was started from the ROM list' do
         subject(:game) do
           described_class.new(
-            console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, back_to_list: true
+            console:,
+            rom_path: 'roms/game.nes',
+            directory: saves_directory,
+            error_output:,
+            controls:,
+            back_to_list: true
           )
         end
 
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:console) { Ruby::Nes::Console.new(Cartridges.build) }
         let(:pause) { instance_double(Ruby::Nes::CommandLine::Pause, open: nil) }
         let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, reset_requested?: false, state_action: nil) }
@@ -160,18 +170,19 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
           game.play(frontend)
 
           expect(Ruby::Nes::CommandLine::Pause).to have_received(:new)
-            .with(console:, slots: an_instance_of(Ruby::Nes::Saves::StateSlots), back_to_list: true)
+            .with(console:, slots: an_instance_of(Ruby::Nes::Saves::StateSlots), back_to_list: true, controls:)
           expect(pause).to have_received(:open).with(frontend)
         end
       end
 
       context 'and the game was started on its own' do
         subject(:game) do
-          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
         end
 
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:console) { Ruby::Nes::Console.new(Cartridges.build) }
         let(:pause) { instance_double(Ruby::Nes::CommandLine::Pause, open: nil) }
         let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, reset_requested?: false, state_action: nil) }
@@ -187,7 +198,7 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
           game.play(frontend)
 
           expect(Ruby::Nes::CommandLine::Pause).to have_received(:new)
-            .with(console:, slots: an_instance_of(Ruby::Nes::Saves::StateSlots), back_to_list: false)
+            .with(console:, slots: an_instance_of(Ruby::Nes::Saves::StateSlots), back_to_list: false, controls:)
         end
       end
     end
@@ -196,11 +207,12 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
   describe '#close' do
     context 'when the save was never loaded' do
       subject(:game) do
-        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+        described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
       end
 
       let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
       let(:error_output) { StringIO.new }
+      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
       let(:console) { Ruby::Nes::Console.new(Cartridges.build(battery: true)) }
       let(:battery_keeper) { instance_double(Ruby::Nes::Saves::BatteryKeeper, close: nil) }
 
@@ -220,12 +232,13 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
     context 'when it was loaded' do
       context 'but the dump has no battery RAM', local_rom: 'Bomberman II (USA).nes' do
         subject(:game) do
-          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
         end
 
         let(:data_home) { Dir.mktmpdir }
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => data_home }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:cartridge) { Ruby::Nes::Cartridge::Loader.from_file(local_rom_path('Bomberman II (USA).nes')) }
         let(:console) { Ruby::Nes::Console.new(cartridge) }
         let(:frontend) do
@@ -258,11 +271,12 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
 
       context 'and the game has battery RAM' do
         subject(:game) do
-          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:)
+          described_class.new(console:, rom_path: 'roms/game.nes', directory: saves_directory, error_output:, controls:)
         end
 
         let(:saves_directory) { Ruby::Nes::Saves::Directory.new(environment: { 'XDG_DATA_HOME' => '/data' }) }
         let(:error_output) { StringIO.new }
+        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
         let(:console) { Ruby::Nes::Console.new(Cartridges.build(battery: true)) }
         let(:battery_keeper) { instance_double(Ruby::Nes::Saves::BatteryKeeper, load: nil, close: nil) }
 

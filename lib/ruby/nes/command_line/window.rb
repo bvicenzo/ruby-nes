@@ -14,6 +14,9 @@ module Ruby
       #   the folder the command line names, else the config's `roms_directory:`, else ROMS_FOLDER under the current
       #   directory (decision 1), listed (Frontends::Browser::RomList) before the window opens.
       #
+      # Both give the window's controls screen (CommandLine::Controls, plan 40) the config read and the file it came from,
+      # to write the controls changed back to.
+      #
       # Off the hot path.
       class Window
         ROMS_FOLDER = 'roms'
@@ -36,7 +39,13 @@ module Ruby
         # when it cannot.
         def run(console, options, jit_name:)
           key_config = read_key_config(options)
-          game = Game.new(console:, rom_path: options.path, directory: @saves_directory, error_output: @error_output)
+          game = Game.new(
+            console:,
+            rom_path: options.path,
+            directory: @saves_directory,
+            error_output: @error_output,
+            controls: controls(key_config, options)
+          )
           game.load
           frontend = open_frontend(key_config, options, jit_name)
           game.play(frontend)
@@ -51,7 +60,7 @@ module Ruby
           folder = roms_folder(options.path || key_config.roms_directory || ROMS_FOLDER)
           roms = Frontends::Browser::RomList.scan(folder, directory: @saves_directory)
           frontend = open_frontend(key_config, options, jit_name)
-          browser(frontend, folder, roms, options).run
+          browser(frontend, folder, roms, options, controls(key_config, options)).run
         ensure
           frontend&.close
         end
@@ -70,13 +79,23 @@ module Ruby
           raise Frontends::KeyConfig::InvalidConfig, "#{Frontends::KeyConfig::ROMS_DIRECTORY}: #{error.message}"
         end
 
-        def browser(frontend, folder, roms, options)
+        def browser(frontend, folder, roms, options, controls)
           Browser.new(
             frontend:,
             folder:,
             roms:,
             directory: @saves_directory,
             audio_sample_rate: options.audio_sample_rate,
+            error_output: @error_output,
+            controls:
+          )
+        end
+
+        def controls(key_config, options)
+          Controls.new(
+            key_config:,
+            config_path: options.config_path,
+            default_config_path: @default_config_path,
             error_output: @error_output
           )
         end

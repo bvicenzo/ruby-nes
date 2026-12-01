@@ -11,18 +11,20 @@ module Ruby
       # menu leads back to it (plan 38); the window starts over (Frontends::Base#next_screen) on the way in and out.
       # Leaving the game returns to the list, read again from the folder so its marks are fresh, the focus on the game
       # played; closing the window, or quitting from a menu, ends the browser. The list's own menu (the menu's key or
-      # buttons, CommandLine::MenuLoop) opens over it, dimmed, and resumes it or quits; the buttons held as the list
+      # buttons, CommandLine::MenuLoop) opens over it, dimmed, and resumes it, opens the controls screen
+      # (CommandLine::Controls, plan 40) and then itself again, or quits; the buttons held as the list
       # comes back from a menu or a game are kept from it until let go (Frontends::Base#resume, #next_screen). A game that cannot be started,
       # or whose battery save cannot be written as it closes, is a message in the window and a warning, and the list
       # comes back. Off the hot path: once per menu frame.
       class Browser
-        LIST_MENU_ENTRIES = %i[resume quit].freeze
+        LIST_MENU_ENTRIES = %i[resume controls quit].freeze
 
         # `roms` are the Frontends::Browser::Rom of `folder`; the saves and the previews are in `directory` (a
-        # Saves::Directory); warnings go to `error_output`.
+        # Saves::Directory); warnings go to `error_output`; `controls` is the window's CommandLine::Controls.
         # rubocop:disable-next Metrics/ParameterLists
-        def initialize(frontend:, folder:, roms:, directory:, audio_sample_rate:, error_output:)
+        def initialize(frontend:, folder:, roms:, directory:, audio_sample_rate:, error_output:, controls:)
           @frontend = frontend
+          @controls = controls
           @folder = folder
           @directory = directory
           @audio_sample_rate = audio_sample_rate
@@ -61,13 +63,22 @@ module Ruby
         end
 
         # The list's menu over it: QUIT ends the session; RESUME returns to the list, the buttons held kept from it until
-        # let go, so the A that chose it starts no ROM. A window closed in it has nothing more done.
+        # let go, so the A that chose it starts no ROM; CONTROLS opens the controls screen, then the menu again, the
+        # focus on CONTROLS. A window closed in either has nothing more done.
         def open_list_menu
-          list_menu = Frontends::Pause::Menu.new(entries: LIST_MENU_ENTRIES, background: @menu.picture)
-          choice = MenuLoop.run(frontend: @frontend, menu: list_menu)
-          return unless choice
+          focus = LIST_MENU_ENTRIES.first
+          loop do
+            list_menu = Frontends::Pause::Menu.new(entries: LIST_MENU_ENTRIES, background: @menu.picture, focus:)
+            case MenuLoop.run(frontend: @frontend, menu: list_menu)&.action
+            when :quit then return @frontend.quit
+            when :resume then return @frontend.resume
+            when :controls then @controls.open(@frontend)
+            else return
+            end
+            return unless @frontend.running?
 
-          choice.action == :quit ? @frontend.quit : @frontend.resume
+            focus = :controls
+          end
         end
 
         def play(rom)
@@ -82,7 +93,12 @@ module Ruby
         def started_game(rom)
           console = Console.new(Cartridge::Loader.from_file(rom.path), audio_sample_rate: @audio_sample_rate)
           game = Game.new(
-            console:, rom_path: rom.path, directory: @directory, error_output: @error_output, back_to_list: true
+            console:,
+            rom_path: rom.path,
+            directory: @directory,
+            error_output: @error_output,
+            controls: @controls,
+            back_to_list: true
           )
           game.load
           game
