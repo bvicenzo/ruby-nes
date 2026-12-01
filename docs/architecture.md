@@ -362,7 +362,7 @@ only while raylib says it is available, so plugging in and out needs nothing mor
 `Frontends::OppositeDirections`, Left+Right and Up+Down cancel) with `Frontends::Gamepad` (a pad's bound buttons and
 its left stick past a dead zone of 0.5, `Frontends::StickDirections`), read through `Frontends::RaylibInput` (raylib's
 key, gamepad and axis calls, loadable without the gem), `Frontends::Hotkeys` (Esc opens the menus, P pauses, R resets, F
-toggles the overlay, F5-F8 save, load and pick a save state slot), `Frontends::FrameRate` (the overlay's frames per second, beside the JIT running) and `Frontends::FramePacing` (sleep until the next deadline at
+toggles the overlay, F5-F8 save, load and pick a save state slot; the first gamepad's buttons tapped too, plan 40), `Frontends::FrameRate` (the overlay's frames per second, beside the JIT running) and `Frontends::FramePacing` (sleep until the next deadline at
 60.0988 Hz, deadlines a period apart so oversleeping never drifts, a period or more late restarts the schedule with no
 catch-up burst). With audio (plan 24) the window paces by it instead: `Frontends::AudioPacing` queues each frame's
 samples and, after the present, submits every whole 800-sample chunk to `Frontends::RaylibAudioStream` (two
@@ -473,6 +473,35 @@ The menus over a paused screen (plan 38) are in three layers:
   stays hidden until let go once more. The window asks
   for the menu with the `menu` hotkey (Escape; `quit` has no key by default) or with L + R held together on the first
   gamepad (`Frontends::MenuCombination`, on the frame the second becomes held).
+
+The controls screen (plan 40), reached through CONTROLS in the pause menu and in the list's menu, rebinds keys and
+gamepad buttons without editing YAML:
+
+- **The pad's taps and hotkeys.** `gamepad:` binds hotkeys too (none by default), and `Frontends::ButtonTaps` reads the
+  first gamepad's buttons as taps: a button counts on the poll it is let go, unless L and R were held together while it
+  was held, so a hotkey on L or R alone never fires as L + R opens a menu. `Frontends::Hotkeys#poll` takes the taps
+  beside the keys pressed, and `#rebind` changes its bindings keeping the pause and the overlay. The window
+  (`Frontends::Base#keys_pressed`, `#buttons_tapped`) names the keys raylib queued (`GetKeyPressed`, drained every
+  frame, `Frontends::RaylibInput.keys_pressed`) and the buttons tapped during the last frame, and `#rebind` builds its
+  `Players` anew and rebinds its `Hotkeys`; `#resume` and `#next_screen` start the taps over too.
+- **The screen, in `Frontends::Settings`.** `Bindings` holds each device's (`:keys`, `:gamepad`) actions to their
+  inputs: an input assigned replaces the action's and leaves the action that held it, as the config file's rule does;
+  restoring takes the defaults back from the actions holding them, except from the menu action (`Bindings::FIXED`). `Menu` moves about it (the actions, then DEFAULTS;
+  left and right turn to the other device's page; MENU grey, the way out that cannot be lost) and says what the player
+  asked for; `Editor` does it, runs a `Capture` (the first input of the page's device, or nothing after 300 frames),
+  says over two rows what a change moved and what cancels a capture (the menu action's inputs and L + R), and composes
+  the page (`Screen`; pad buttons named by their place on a SNES pad,
+  `InputNames`).
+- **The loop and the file, in `CommandLine`.** `CommandLine::Controls` runs the screen in the window as `MenuLoop` runs
+  a menu, except that the menu's key or buttons cancel a capture before they leave the screen; a capture begun or a
+  change made resumes the window, so the button that began it, or a key just bound, is no press, and a change rebinds
+  the window at once. Leaving the screen it writes the controls changed with `CommandLine::ConfigFile.write`:
+  `KeyConfig#text` (a header, then only what differs from the defaults, `KeyConfig::Section#changes`, with
+  `gamepad_mappings:` and `roms_directory:` as read), atomically and through a link, the file first kept as
+  `config.yml.bak` when it does not start with the header (written by hand); a write that fails is tried again on the
+  next leaving. `CommandLine::Window` hands one `Controls` to the game and the browser, so the next opening starts from
+  the controls the window uses. The menus reopen with the focus on CONTROLS. The window's hotkeys stay live on the
+  screen: capturing F also toggles the overlay.
 
 `bench/frontends.rb` and `rake bench:frontends` run and time the backend unpaced; its tone still reaches the speaker,
 as the audio pacing submits whatever the stream has room for when samples are queued.
@@ -910,3 +939,7 @@ presentation, in a frontend).
 | 114 | 2026-11-26 | L + R held together on gamepad 0 open the menus, fixed, on the frame the second becomes held (`Frontends::MenuCombination`) | NES games never see L or R, so it cannot collide with a game, where Select + Start can (soft resets); SNES pads have no guide button; L and R alone stay free for hotkeys on the pad (plan 38, decision 3) | Plan 40 (hotkeys on the pad) |
 | 115 | 2026-11-26 | Under a menu the paused picture is dimmed by a table of the 512 pixel values (same hue one value row lower; the darkest row, black hues and $1D to $0F, emphasis kept), once as it opens; a slot's picture is its state restored into a console of its own | Colours stay in the NES palette with no new drawing code; a slot's picture has exact palette indices without decoding the PNG beside it, in about 5 ms once per move (plan 38, decision 4) | — |
 | 116 | 2026-11-26 | The menus share `Frontends::Screens` (out of `Frontends::Browser`); the pause menu runs inside the driver's turn (`Driver#pause_menu`, no frame run in it), and its choice is done by `CommandLine::Pause` through `Frontends::Base#leave`, `#quit` and `#resume`; buttons held as a menu closes or a screen changes are kept from the next screen until let go (`Frontends::HeldOver`, `#resume` and `#next_screen`), and both start `Frontends::MenuCombination` over | The driver already hands the frontend's requests to collaborators between frames; ending a screen and ending the session were two meanings of the old quit; the A that chose RESUME would make Mario jump, a held Start pause the game, the A that chose BACK TO LIST start the game again in the list, and the L + R that closed the pause menu open it again (plan 38; review) | — |
+| 117 | 2026-12-01 | The controls screen writes the whole `keys:` and `gamepad:` sections back to the config file, only the actions that differ from their defaults, after a fixed header, keeping `gamepad_mappings:` and `roms_directory:`; atomically, at the screen's exit when something changed; a file not starting with the header is first copied to `config.yml.bak` | A YAML round-trip keeping comments is not in the standard library, and a second file overriding the first would leave two places to look; the header tells a file written by hand from one written by the program, so the backup holds the last hand-written one (plan 40, decisions 1 and 6) | When settings other than the controls are edited on screen |
+| 118 | 2026-12-01 | An input captured replaces the action's inputs on that device and leaves the action that held it; the `menu` action cannot be changed on screen | The config file's rule, one input per action as console emulators do, lists coming back with the defaults; Escape and L + R stay a way out that cannot be lost (plan 40, decisions 2 and 7) | — |
+| 119 | 2026-12-01 | `gamepad:` binds hotkeys too, none by default, and the pad's hotkeys and captures fire as the button is let go, unless L and R were held together while it was held (`Frontends::ButtonTaps`) | L or R alone can save or load a state, and L + R still opens the menus without firing them; one rule for every pad button (plan 40, decisions 3 and 5) | When a pad hotkey is felt late |
+| 120 | 2026-12-01 | The controls screen has one page per device; pad buttons are shown by their place on a SNES pad (A, B, X, Y, L, R, SELECT, START), the rest as an Xbox-style pad's (L2, R2, L3, R3, GUIDE) | 32 columns of 8 pixels do not fit a key name and raylib's button names side by side; the letters match plan 36's layout (plan 40, decision 7) | — |

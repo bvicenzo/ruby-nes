@@ -191,7 +191,8 @@ roms_directory: ~/games/nes
 ```
 
 - **Moving.** Up and down move through the list, left and right a page at a time, from the keyboard or the first
-  gamepad. A or Start starts the game. Escape, or L + R on the gamepad, opens the list's menu: RESUME or QUIT.
+  gamepad. A or Start starts the game. Escape, or L + R on the gamepad, opens the list's menu: RESUME, CONTROLS (see
+  The controls screen) or QUIT.
 - **Back to the list.** BACK TO LIST in a game's pause menu goes back to it, writing the game's battery save first.
 - **Names and marks.** A game shows under its file name, without the tags in brackets, such as `(USA)`, which show
   under the preview. ♥ marks a game with a battery save, ★ one with save states. A ROM ruby-nes cannot run, such as
@@ -212,12 +213,34 @@ Escape in a game, or L and R held together on the gamepad, pauses it under a men
   that holds a state. Up and down pick one, A or Start save or load there, and it becomes the current slot (see Save
   states). B goes back to the menu.
 - **RESET** presses the console's reset button.
+- **CONTROLS** opens the controls screen (see below); leaving it comes back to this menu.
 - **BACK TO LIST** returns to the ROM browser, in a game started from it.
 - **QUIT** closes ruby-nes, writing the game's battery save first.
 
 The menu is moved with the D-pad or the arrow keys, from the keyboard or the first gamepad, so a game can be left,
 and ruby-nes closed, from the pad alone. Buttons still held as the menu closes reach the game only once let go. P still
 pauses without a menu.
+
+### The controls screen
+
+CONTROLS, in the pause menu or in the list's menu, lists every NES button and emulator action with its keys, on the
+KEYBOARD page, or its gamepad buttons, on the GAMEPAD page; left and right turn the page.
+
+- **Changing.** Move to an action and press A (or Start), then press the new key, or press and let go the new gamepad
+  button. It replaces the action's keys or buttons and works at once. A key or button another action had leaves that
+  action, and the screen says so ("Z TAKEN FROM B"). The menu's keys (Escape), L + R, or five seconds without an input
+  cancel; the screen names them.
+- **Defaults.** Select on an action brings back its defaults; DEFAULTS, at the bottom, brings back those of the whole
+  page. MENU cannot be changed on screen: Escape and L + R always lead back.
+- **Saving.** Leaving the screen, with B or Escape, writes the changes to the config file (`~/.config/ruby-nes/config.yml`,
+  or the file `--config` names) and says "Controls saved". The program writes the file whole, with only what differs
+  from the defaults, under a header line of its own; comments are not kept. A file written by hand is first kept beside
+  it as `config.yml.bak`, so the backup is always the last version written by hand.
+
+The emulator's keys keep working on the screen: capturing F, for instance, also turns the frame rate overlay on or off.
+
+Gamepad buttons are named by their place on a SNES-style pad: A, B, X, Y, L, R, SELECT, START and the D-pad; L2, R2,
+L3, R3 and GUIDE for the buttons such a pad lacks.
 
 ### Keys
 
@@ -232,7 +255,7 @@ pauses without a menu.
 | | | | Previous / next state slot | F6 / F8 |
 | | | | Quit at once | none |
 
-Keys are set in `~/.config/ruby-nes/config.yml`, or in the file given with `--config`. Each action takes a key name or
+Keys are set on the controls screen, or in `~/.config/ruby-nes/config.yml`, or in the file given with `--config`. Each action takes a key name or
 a list of them, and `[]` leaves an action without a key. Actions the file doesn't mention keep their default keys:
 
 ```yaml
@@ -263,13 +286,17 @@ them, so on a SNES-style pad the letters match:
 
 The left analog stick, on pads that have one, moves too once pushed past half way. The other buttons are
 `left_trigger_1`, `right_trigger_1` (L and R), `left_trigger_2`, `right_trigger_2`, `middle`, `left_thumb` and
-`right_thumb`. The `gamepad:` section of the config file sets them with the rules of `keys:`. Emulator hotkeys stay on
-the keyboard, except the menus: L and R held together open them (see The pause menu).
+`right_thumb`. The `gamepad:` section of the config file sets them with the rules of `keys:`, the emulator's actions
+included, which have no gamepad button by default. L and R held together open the menus (see The pause menu), so an
+action on a gamepad button happens as the button is let go, and not at all when L and R were held together meanwhile:
+L alone can save a state while L + R still opens the menu.
 
 ```yaml
 gamepad:
   a: right_face_down
   b: right_face_left
+  save_state: left_trigger_1
+  load_state: right_trigger_1
 ```
 
 raylib recognises a pad from the SDL GameControllerDB mappings it carries, which tell it where each physical button
