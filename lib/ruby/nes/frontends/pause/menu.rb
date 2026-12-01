@@ -9,25 +9,27 @@ module Ruby
         # Choice::RESUME, SAVE STATE and LOAD STATE open the slot picker (Pause::SlotPicker), where B returns to the
         # entries and a slot chosen is the choice; LOAD STATE cannot be chosen while no slot holds a state. Its picture
         # is Pause::Screen's menu over the screen it opened on, dimmed once (Screens::Shade), or the slot picker's. Off
-        # the hot path: once per menu frame.
+        # the hot path: once per menu frame. It opens with the focus on its first entry, or on the one given (CONTROLS as
+        # the controls screen is left, plan 40).
         class Menu
           LABELS = {
             resume: 'RESUME',
             save_state: 'SAVE STATE',
             load_state: 'LOAD STATE',
             reset: 'RESET',
+            controls: 'CONTROLS',
             back_to_list: 'BACK TO LIST',
             quit: 'QUIT'
           }.freeze
           STATE_ACTIONS = %i[save_state load_state].freeze
           TITLE = 'PAUSED'
 
-          # `entries` are keys of LABELS, in order; `background` is the frame buffer of the screen paused. `slots`, the
-          # game's Saves::StateSlots, are asked only when the entries include a state action.
-          def initialize(entries:, background:, slots: nil)
+          # `entries` are keys of LABELS, in order, the one `focus` names in focus; `background` is the frame buffer of the
+          # screen paused. `slots`, the game's Saves::StateSlots, are asked only when the entries include a state action.
+          def initialize(entries:, background:, slots: nil, focus: entries.first)
             @slots = slots
             unavailable = entries.include?(:load_state) && slots.written_slots.empty? ? [:load_state] : []
-            @choices = Screens::Choices.new(entries:, unavailable:)
+            @choices = Screens::Choices.new(entries:, unavailable:, focus: entries.index(focus))
             @background = Screens::Shade.dim(background)
             @screen = Screen.new
             @picker = nil

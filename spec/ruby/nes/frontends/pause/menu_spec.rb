@@ -7,7 +7,8 @@ require 'ruby/nes/frontends/pause'
 # player chose (Pause::Choice) once they have: B is RESUME; SAVE STATE and LOAD STATE open the slot picker
 # (Pause::SlotPicker), where B returns to the entries and a slot chosen is the choice, with its slot. LOAD STATE cannot
 # be chosen while no slot holds a state. Its picture is Pause::Screen's menu over the screen it opened on, dimmed
-# (Screens::Shade), or the slot picker's. The game's slots (Saves::StateSlots) are the boundary. Masks are in report
+# (Screens::Shade), or the slot picker's. It opens with the focus on the first entry, or on the one given (CONTROLS,
+# as the controls screen is left, plan 40). The game's slots (Saves::StateSlots) are the boundary. Masks are in report
 # order (Input::Controller::BUTTONS: bit 0 A, 1 B, 5 Down).
 RSpec.describe Ruby::Nes::Frontends::Pause::Menu do
   describe '#tick' do
@@ -118,6 +119,16 @@ RSpec.describe Ruby::Nes::Frontends::Pause::Menu do
             expect(menu.tick(0b0000_0001)).to be_nil
             expect(ScreenText.rows(menu.picture)[17]).to eq('           LOAD STATE           ')
           end
+        end
+      end
+
+      context 'and it opened with the focus on an entry' do
+        subject(:menu) { described_class.new(entries: %i[resume controls quit], background:, focus: :controls) }
+
+        let(:background) { Array.new(256 * 240, 0x0F) }
+
+        it 'chooses that entry with A' do
+          expect(menu.tick(0b0000_0001)).to eq(Ruby::Nes::Frontends::Pause::Choice.new(action: :controls, slot: nil))
         end
       end
 
