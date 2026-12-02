@@ -7,36 +7,37 @@ module Ruby
       # menu. The menu (Frontends::Pause::Menu) opens over the frame on screen and runs in the window
       # (CommandLine::MenuLoop) until a choice is made, which is then done: a slot chosen to save or load becomes the
       # current one and the game's Saves::StateSlots save or load there, saying so; RESET resets the console; these and
-      # RESUME resume the window. CONTROLS opens the controls screen (CommandLine::Controls, plan 40), and the menu again
-      # once it is left. BACK TO THE LIST, offered only for a game started from the ROM list, ends the game's screen, and
-      # QUIT the session. A window that stops running in the menu, or in the controls screen, has nothing more done. Off
-      # the hot path.
+      # RESUME resume the window. CONTROLS and SETTINGS open their screen (CommandLine::Controls, plan 40;
+      # CommandLine::Panel, plan 41), and the menu again once it is left. BACK TO THE LIST, offered only for a game
+      # started from the ROM list, ends the game's screen, and QUIT the session. A window that stops running in the
+      # menu, or in a screen, has nothing more done. Off the hot path.
       class Pause
         ENTRIES = Frontends::Pause::Menu::LABELS.keys.freeze
         STATE_ACTIONS = Frontends::Pause::Menu::STATE_ACTIONS
 
         # The pause menu of `console`'s game, whose save state slots are `slots` (Saves::StateSlots); `back_to_list`
-        # when it was started from the ROM list; `controls` is the window's CommandLine::Controls.
-        def initialize(console:, slots:, back_to_list:, controls:)
+        # when it was started from the ROM list; `screens` maps the actions that open a screen to it (the window's
+        # CommandLine::Controls and CommandLine::Panel).
+        def initialize(console:, slots:, back_to_list:, screens:)
           @console = console
           @slots = slots
-          @controls = controls
+          @screens = screens
           @entries = back_to_list ? ENTRIES : ENTRIES - [:back_to_list]
         end
 
-        # Runs the menu in `frontend` (Frontends::Base) and does what is chosen; after the controls screen, the menu runs
-        # again, the focus on CONTROLS.
+        # Runs the menu in `frontend` (Frontends::Base) and does what is chosen; after a screen, the menu runs again,
+        # the focus on its entry.
         def open(frontend)
           focus = @entries.first
           loop do
             choice = MenuLoop.run(frontend:, menu: build_menu(focus))
             return unless choice
-            return perform(choice, frontend) unless choice.action == :controls
 
-            @controls.open(frontend)
+            focus = choice.action
+            return perform(choice, frontend) unless @screens.has_key?(focus)
+
+            @screens.fetch(focus).open(frontend)
             return unless frontend.running?
-
-            focus = :controls
           end
         end
 

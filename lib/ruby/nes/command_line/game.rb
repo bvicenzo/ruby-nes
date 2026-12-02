@@ -9,17 +9,17 @@ module Ruby
       # frontend through Frontends::Driver until it stops, the driver telling the keeper each frame and handing each
       # state action to the game's Saves::StateSlots (plan 35), the frame on screen drawn as its picture by
       # Frontends::Screenshot, and opening the pause menu (CommandLine::Pause, plan 38) with those slots when the
-      # window asks for it, from which the window's controls screen opens (CommandLine::Controls, plan 40); `close` writes
-      # the save, however the game ended. A save refused by `load` is never written
-      # over. Off the hot path.
+      # window asks for it, from which the window's controls and settings screens open (CommandLine::Controls, plan 40;
+      # CommandLine::Panel, plan 41); `close` writes the save, however the game ended. A save refused by `load` is never
+      # written over. Off the hot path.
       class Game
         # The game of `console`, the ROM at `rom_path`, whose saves are in `directory` (a Saves::Directory); warnings go
-        # to `error_output`; `controls` is the window's CommandLine::Controls. `back_to_list` when it was started from
-        # the ROM list, so its pause menu offers the way back.
+        # to `error_output`; `screens` maps the pause menu's actions that open a screen to it (CommandLine::Pause).
+        # `back_to_list` when it was started from the ROM list, so its pause menu offers the way back.
         # rubocop:disable-next Metrics/ParameterLists
-        def initialize(console:, rom_path:, directory:, error_output:, controls:, back_to_list: false)
+        def initialize(console:, rom_path:, directory:, error_output:, screens:, back_to_list: false)
           @console = console
-          @controls = controls
+          @screens = screens
           @rom_path = rom_path
           @directory = directory
           @error_output = error_output
@@ -37,7 +37,7 @@ module Ruby
         # Runs the game in `frontend` (Frontends::Base) until it stops.
         def play(frontend)
           states = state_slots
-          pause_menu = Pause.new(console: @console, slots: states, back_to_list: @back_to_list, controls: @controls)
+          pause_menu = Pause.new(console: @console, slots: states, back_to_list: @back_to_list, screens: @screens)
           Frontends::Driver.new(console: @console, frontend:, frame_observer: @battery_keeper, states:, pause_menu:).run
         end
 

@@ -3,7 +3,7 @@
 module Ruby
   module Nes
     class CommandLine
-      # The window of `ruby-nes` without --headless (plan 18): reads and checks the key config before any window opens,
+      # The window of `ruby-nes` without --headless (plan 18): reads and checks the config before any window opens,
       # names the actions it leaves without a key on the error output, opens the window through `open_window`
       # (CommandLine::RaylibWindow by default) and closes it however its run ends.
       #
@@ -14,15 +14,17 @@ module Ruby
       #   the folder the command line names, else the config's `roms_directory:`, else ROMS_FOLDER under the current
       #   directory (decision 1), listed (Frontends::Browser::RomList) before the window opens.
       #
-      # Both give the window's controls screen (CommandLine::Controls, plan 40) the config read and the file it came from,
-      # to write the controls changed back to.
+      # Both give the window's controls screen (CommandLine::Controls, plan 40) and settings screen (CommandLine::Panel,
+      # plan 41) one CommandLine::SettingsFile, the config read and the file it came from, to write what they change
+      # back to; as the window closes, however its run ends, the settings file writes the volume it plays at when it
+      # changed (plan 41, decision 6).
       #
       # Off the hot path.
       class Window
         ROMS_FOLDER = 'roms'
 
         # `open_window` takes `keys:`, `gamepad_buttons:` and `gamepad_mappings:` (Frontends::Config), `viewport:`,
-        # `jit_name:` and `audio:` (false with --no-audio) and returns the frontend.
+        # `volume:`, `jit_name:` and `audio:` (false with --no-audio) and returns the frontend.
         def initialize(
           open_window: RaylibWindow,
           default_config_path: ConfigFile::DEFAULT_PATH,
@@ -38,36 +40,38 @@ module Ruby
         # Runs the console in the window; raises Config::InvalidConfig, Saves::InvalidSave, Error or SystemCallError
         # when it cannot.
         def run(console, options, jit_name:)
-          config = read_key_config(options)
+          config = read_config(options)
+          settings_file = settings_file(config, options)
           game = Game.new(
             console:,
             rom_path: options.path,
             directory: @saves_directory,
             error_output: @error_output,
-            controls: controls(config, options)
+            screens: screens(settings_file)
           )
           game.load
           frontend = open_frontend(config, options, jit_name)
           game.play(frontend)
         ensure
-          close(game, frontend)
+          close(game, frontend, settings_file)
         end
 
         # Browses the ROMs of the folder in the window; raises Config::InvalidConfig, Error or SystemCallError when
         # it cannot.
         def browse(options, jit_name:)
-          config = read_key_config(options)
+          config = read_config(options)
           folder = roms_folder(options.path || config.roms_directory || ROMS_FOLDER)
           roms = Frontends::Browser::RomList.scan(folder, directory: @saves_directory)
           frontend = open_frontend(config, options, jit_name)
-          browser(frontend, folder, roms, options, controls(config, options)).run
+          settings_file = settings_file(config, options)
+          browser(frontend, folder, roms, options, screens(settings_file)).run
         ensure
-          frontend&.close
+          close_frontend(frontend, settings_file)
         end
 
         private
 
-        def read_key_config(options)
+        def read_config(options)
           config_text = ConfigFile.text(options.config_path, default_path: @default_config_path)
           Frontends::Config.parse(config_text).tap { warn_unbound(it.unbound_actions) }
         end
@@ -79,7 +83,7 @@ module Ruby
           raise Frontends::Config::InvalidConfig, "#{Frontends::Config::ROMS_DIRECTORY}: #{error.message}"
         end
 
-        def browser(frontend, folder, roms, options, controls)
+        def browser(frontend, folder, roms, options, screens)
           Browser.new(
             frontend:,
             folder:,
@@ -87,12 +91,12 @@ module Ruby
             directory: @saves_directory,
             audio_sample_rate: options.audio_sample_rate,
             error_output: @error_output,
-            controls:
+            screens:
           )
         end
 
-        def controls(config, options)
-          Controls.new(
+        def settings_file(config, options)
+          SettingsFile.new(
             config:,
             config_path: options.config_path,
             default_config_path: @default_config_path,
@@ -100,32 +104,37 @@ module Ruby
           )
         end
 
+        # The pause menu's and the list's menu's actions that open a screen, to the screen.
+        def screens(settings_file) = { controls: Controls.new(settings_file:), settings: Panel.new(settings_file:) }
+
         def open_frontend(config, options, jit_name)
           @open_window.call(
             keys: config.keys,
             gamepad_buttons: config.gamepad_buttons,
             gamepad_mappings: config.gamepad_mappings,
-            viewport: viewport(options),
+            viewport: options.viewport_over(config.viewport),
+            volume: config.volume,
             jit_name:,
             audio: options.audio
           )
         end
 
         # The save is written before the window closes, and the window closes even when the save cannot be written.
-        def close(game, frontend)
+        def close(game, frontend, settings_file)
           game&.close
+        ensure
+          close_frontend(frontend, settings_file)
+        end
+
+        # The volume the window plays at is kept (decision 6) before it closes.
+        def close_frontend(frontend, settings_file)
+          settings_file.close(frontend) if frontend
         ensure
           frontend&.close
         end
 
         def warn_unbound(actions)
           @error_output.puts("ruby-nes: no key for #{actions.join(', ')}") if actions.any?
-        end
-
-        def viewport(options)
-          Frontends::Viewport.new(
-            scale: options.scale, pixel_aspect: options.pixel_aspect, crop_overscan: options.crop_overscan
-          )
         end
       end
     end

@@ -15,9 +15,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
   describe '#open' do
     context 'when the menu opens' do
       context 'and the game was started from the ROM list' do
-        subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+        subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+        let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
         let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
         let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
         let(:frontend) { instance_double(Ruby::Nes::Frontends::Base) }
@@ -32,7 +32,7 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
           pause.open(frontend)
 
           expect(Ruby::Nes::Frontends::Pause::Menu).to have_received(:new).with(
-            entries: %i[resume save_state load_state reset controls back_to_list quit],
+            entries: %i[resume save_state load_state reset controls settings back_to_list quit],
             background: [0x21],
             slots:,
             focus: :resume
@@ -42,9 +42,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
       end
 
       context 'and the game was started on its own' do
-        subject(:pause) { described_class.new(console:, slots:, back_to_list: false, controls:) }
+        subject(:pause) { described_class.new(console:, slots:, back_to_list: false, screens:) }
 
-        let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+        let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
         let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
         let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
         let(:frontend) { instance_double(Ruby::Nes::Frontends::Base) }
@@ -60,16 +60,19 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
 
           expect(Ruby::Nes::Frontends::Pause::Menu).to have_received(:new)
             .with(
-              entries: %i[resume save_state load_state reset controls quit], background: [0x21], slots:, focus: :resume
+              entries: %i[resume save_state load_state reset controls settings quit],
+              background: [0x21],
+              slots:,
+              focus: :resume
             )
         end
       end
     end
 
     context 'when the window stops running in the menu' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, resume: nil) }
@@ -87,9 +90,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when RESUME is chosen' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, resume: nil) }
@@ -107,9 +110,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when a slot is chosen to save' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base) }
@@ -132,9 +135,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when a slot is chosen to load' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base) }
@@ -157,9 +160,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when RESET is chosen' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) do
         instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21]), reset: nil)
       end
@@ -181,11 +184,12 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when CONTROLS is chosen' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls, open: nil) }
+      let(:screens) { { controls: } }
       let(:controls_choice) { Ruby::Nes::Frontends::Pause::Choice.new(action: :controls, slot: nil) }
 
       before do
@@ -220,10 +224,37 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
       end
     end
 
-    context 'when BACK TO THE LIST is chosen' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+    context 'when SETTINGS is chosen' do
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
+      let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
+      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls, open: nil) }
+      let(:settings) { instance_double(Ruby::Nes::CommandLine::Panel, open: nil) }
+      let(:screens) { { controls:, settings: } }
+      let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, running?: true, resume: nil) }
+
+      before do
+        allow(Ruby::Nes::Frontends::Pause::Menu).to receive(:new)
+        allow(Ruby::Nes::CommandLine::MenuLoop).to receive(:run).and_return(
+          Ruby::Nes::Frontends::Pause::Choice.new(action: :settings, slot: nil),
+          Ruby::Nes::Frontends::Pause::Choice::RESUME
+        )
+      end
+
+      it 'opens the settings screen, then the menu again, the focus on SETTINGS', :aggregate_failures do
+        pause.open(frontend)
+
+        expect(settings).to have_received(:open).with(frontend)
+        expect(controls).not_to have_received(:open)
+        expect(Ruby::Nes::Frontends::Pause::Menu).to have_received(:new).with(hash_including(focus: :settings))
+      end
+    end
+
+    context 'when BACK TO THE LIST is chosen' do
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
+
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, leave: nil, resume: nil) }
@@ -243,9 +274,9 @@ RSpec.describe Ruby::Nes::CommandLine::Pause do
     end
 
     context 'when QUIT is chosen' do
-      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, controls:) }
+      subject(:pause) { described_class.new(console:, slots:, back_to_list: true, screens:) }
 
-      let(:controls) { instance_double(Ruby::Nes::CommandLine::Controls) }
+      let(:screens) { { controls: instance_double(Ruby::Nes::CommandLine::Controls) } }
       let(:console) { instance_double(Ruby::Nes::Console, ppu: instance_double(Ruby::Nes::Ppu, frame_buffer: [0x21])) }
       let(:slots) { instance_double(Ruby::Nes::Saves::StateSlots) }
       let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, quit: nil, resume: nil) }

@@ -25,8 +25,8 @@ module Ruby
         # Writes `text` whole or not at all (Saves::AtomicFile) to the file at `path`, or to the default file when no
         # path is given, creating its folder when missing; a link is followed, so a file kept elsewhere (a dotfiles
         # folder) stays linked. A file there that does not start with Config::HEADER was written by hand: it is first
-        # kept as the file's backup, its name followed by BACKUP_SUFFIX, so the backup is always the last file written by
-        # hand. Raises SystemCallError when it cannot.
+        # kept as the file's backup, its name followed by BACKUP_SUFFIX, so the backup is always the last file written
+        # by hand. Raises SystemCallError when it cannot.
         def self.write(text, path, default_path: DEFAULT_PATH)
           given = path || File.expand_path(default_path)
           target = File.exist?(given) ? File.realpath(given) : given

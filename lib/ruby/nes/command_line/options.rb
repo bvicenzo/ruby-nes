@@ -8,8 +8,9 @@ module Ruby
       # The arguments of `ruby-nes` (plan 16, decision 7; plan 18): a path, then options. The path is a ROM, or for the
       # window a folder of ROMs or nothing, for the ROM browser (plan 37); the headless run needs a ROM. The JIT applies
       # to every run (YJIT by default, plan 18, decision 1); the window takes its scale, its pixel aspect (1, or 8/7)
-      # and whether to crop the overscan (plan 18, decision 4), and a config file path (nil for the default one); the
-      # headless run takes its frames, screenshots, input script and WAV file. The window plays sound unless --no-audio
+      # and whether to crop the overscan (plan 18, decision 4), each nil until given so the config file's apply (plan
+      # 41, decision 7), and a config file path (nil for the default one); the headless run takes its frames,
+      # screenshots, input script and WAV file. The window plays sound unless --no-audio
       # (plan 24). Each frontend ignores the other's options (plan 18, decision 9). Frames count from 1, as the headless
       # frontend counts them, and numbers are decimal; without --frames it runs 60, one second of emulation. --help and
       # --version only ask for `information` to print, so they need no ROM.
@@ -31,21 +32,20 @@ module Ruby
 
       class Options
         USAGE = <<~TEXT.chomp
-          Usage: ruby-nes ROM [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--crop-overscan] [--config PATH]
-                              [--no-audio]
-                 ruby-nes [FOLDER] [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--crop-overscan]
+          Usage: ruby-nes ROM [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--[no-]crop-overscan]
+                              [--config PATH] [--no-audio]
+                 ruby-nes [FOLDER] [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--[no-]crop-overscan]
                                    [--config PATH] [--no-audio]
                  ruby-nes ROM [--jit=none|yjit|zjit] --headless [--frames COUNT] [--screenshot FRAME:PATH]... [--input SCRIPT]
                               [--wav PATH]
         TEXT
         JITS = %w[none yjit zjit].freeze
         DEFAULT_JIT = 'yjit'
-        DEFAULT_SCALE = 3
-        # A pixel's width over its height: square, or "exactly 8:7" (https://www.nesdev.org/wiki/Overscan).
-        PIXEL_ASPECTS = { 'square' => 1, '8:7' => Rational(8, 7) }.freeze
+        DEFAULT_SCALE = Frontends::Viewport::DEFAULT.scale
+        PIXEL_ASPECTS = Frontends::Viewport::PIXEL_ASPECTS
         DEFAULT_FRAMES = 60
         FIRST_FRAME = 1
-        MINIMUM_SCALE = 1
+        MINIMUM_SCALE = Frontends::Viewport::MINIMUM_SCALE
         # A frame number, a colon, then the path (which may hold colons of its own).
         SCREENSHOT = /\A(\d+):(.+)\z/
         DECIMAL = 10
@@ -54,9 +54,9 @@ module Ruby
           options = {
             jit: DEFAULT_JIT,
             headless: false,
-            scale: DEFAULT_SCALE,
-            pixel_aspect: PIXEL_ASPECTS.fetch('square'),
-            crop_overscan: false,
+            scale: nil,
+            pixel_aspect: nil,
+            crop_overscan: nil,
             config_path: nil,
             frames: DEFAULT_FRAMES,
             screenshots: {},
@@ -87,14 +87,16 @@ module Ruby
         end
 
         def self.window_options(parser, options)
-          parser.on('--scale N', OptionParser::DecimalInteger, "Window scale (#{DEFAULT_SCALE})") do |scale|
+          parser.on('--scale N', OptionParser::DecimalInteger, "Window scale (config's or #{DEFAULT_SCALE})") do |scale|
             options[:scale] = at_least(MINIMUM_SCALE, scale)
           end
-          parser.on('--aspect RATIO', PIXEL_ASPECTS, 'Pixel aspect: square or 8:7 (square)') do |pixel_aspect|
-            options[:pixel_aspect] = pixel_aspect
+          parser.on('--aspect RATIO', PIXEL_ASPECTS, "Pixel aspect: square or 8:7 (config's or square)") do |aspect|
+            options[:pixel_aspect] = aspect
           end
-          parser.on('--crop-overscan', 'Show lines 8 to 231 only') { options[:crop_overscan] = true }
-          parser.on('--config PATH', 'Key config file (~/.config/ruby-nes/config.yml)') do |path|
+          parser.on('--[no-]crop-overscan', 'Show lines 8 to 231 only, or all 240') do |crop_overscan|
+            options[:crop_overscan] = crop_overscan
+          end
+          parser.on('--config PATH', 'Config file: keys, volume, video (~/.config/ruby-nes/config.yml)') do |path|
             options[:config_path] = path
           end
           parser.on('--no-audio', 'Play no sound; pace by the timer') { options[:audio] = false }
@@ -139,6 +141,10 @@ module Ruby
 
           raise OptionParser::InvalidArgument, "--screenshot frame #{late_frame} (the run has #{frames} frames)"
         end
+
+        # The Frontends::Viewport the window opens at: `viewport` (the config's) with the scale, the pixel aspect and
+        # the crop the command line gave in place of its own (plan 41, decision 7).
+        def viewport_over(viewport) = viewport.with(**{ scale:, pixel_aspect:, crop_overscan: }.compact)
 
         # The rate at which the run makes audio: the window plays it unless --no-audio, the headless run keeps it only
         # for --wav; nil when nobody would hear it, so the console mixes nothing (plan 24, decision 6).

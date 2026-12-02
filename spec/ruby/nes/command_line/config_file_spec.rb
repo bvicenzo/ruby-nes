@@ -4,11 +4,11 @@ require 'fileutils'
 require 'tmpdir'
 require 'ruby/nes/command_line'
 
-# The text of the window's key config (plan 18, decision 7): the file `--config` names, which must exist, or the
-# default file, ~/.config/ruby-nes/config.yml, which may not: then the text is empty and every key keeps its default.
-# The controls screen writes it back (plan 40, decision 1) whole and atomically, its folder created when missing, through
-# a link to a file elsewhere (a dotfiles folder); a file written by hand, one that does not start with
-# Config::HEADER, is first kept as `<file>.bak`.
+# The text of the window's key config (plan 18, decision 7): the file `--config` names, which must exist, or the default
+# file, ~/.config/ruby-nes/config.yml, which may not: then the text is empty and every key keeps its default. The
+# controls screen writes it back (plan 40, decision 1) whole and atomically, its folder created when missing, through a
+# link to a file elsewhere (a dotfiles folder); a file written by hand, one that does not start with Config::HEADER, is
+# first kept as `<file>.bak`.
 RSpec.describe Ruby::Nes::CommandLine::ConfigFile do
   describe '.text' do
     let(:directory) { Dir.mktmpdir }

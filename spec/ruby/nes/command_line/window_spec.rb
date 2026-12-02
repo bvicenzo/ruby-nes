@@ -5,7 +5,7 @@ require 'stringio'
 require 'tmpdir'
 require 'ruby/nes/command_line'
 
-# The window of `ruby-nes` without --headless (plan 18): the key config is read and checked before any window opens,
+# The window of `ruby-nes` without --headless (plan 18): the config is read and checked before any window opens,
 # actions it leaves without a key are named on the error output, and the window is closed however its run ends. The
 # window is opened by an injected callable (the raylib one by default, CommandLine::RaylibWindow): here a stand-in that
 # hands over a stand-in frontend.
@@ -27,7 +27,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
     let(:config_path) { File.join(directory, 'keys.yml') }
     let(:options) do
       Ruby::Nes::CommandLine::Options.parse(
-        ['game.nes', '--config', config_path, '--scale', '2', '--aspect', '8:7', '--crop-overscan']
+        ['game.nes', '--config', config_path, '--scale', '2', '--aspect', '8:7']
       )
     end
     let(:error_output) { StringIO.new }
@@ -35,7 +35,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
     after { FileUtils.remove_entry(directory) }
 
-    context 'when the key config cannot be read' do
+    context 'when the config cannot be read' do
       let(:open_window) { instance_double(Proc, call: nil) }
       let(:console) { instance_double(Ruby::Nes::Console) }
 
@@ -45,7 +45,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
       end
     end
 
-    context 'when the key config can be read' do
+    context 'when the config can be read' do
       context 'but it is invalid' do
         let(:open_window) { instance_double(Proc, call: nil) }
         let(:console) { instance_double(Ruby::Nes::Console) }
@@ -99,7 +99,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
           context 'and the window opens' do
             context 'but the game fails' do
               let(:open_window) { instance_double(Proc, call: frontend) }
-              let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+              let(:frontend) do
+                instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+              end
               let(:console) { instance_double(Ruby::Nes::Console) }
               let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, close: nil) }
 
@@ -118,7 +120,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
             context 'but the game cannot write its battery save as it closes' do
               let(:open_window) { instance_double(Proc, call: frontend) }
-              let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+              let(:frontend) do
+                instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+              end
               let(:console) { instance_double(Ruby::Nes::Console) }
               let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil) }
 
@@ -135,26 +139,55 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
             end
 
             context 'and the game ends' do
-              context 'and every action has a key' do
+              context "and the window's volume was changed" do
                 let(:open_window) { instance_double(Proc, call: frontend) }
-                let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+                let(:frontend) do
+                  instance_double(
+                    Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 2)
+                  )
+                end
                 let(:console) { instance_double(Ruby::Nes::Console) }
                 let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil, close: nil) }
 
                 before do
-                  config = "keys:\n  pause: space\ngamepad:\n  a: right_trigger_1\ngamepad_mappings: 0300,Pad\n"
+                  File.write(config_path, "keys:\n  pause: space\n")
+                  allow(Ruby::Nes::CommandLine::Game).to receive(:new).and_return(game)
+                  window.run(console, options, jit_name: 'yjit')
+                end
+
+                it 'keeps the volume in the config file as the window closes' do
+                  expect(Ruby::Nes::Frontends::Config.parse(File.read(config_path)).volume)
+                    .to eq(Ruby::Nes::Frontends::Volume.new(level: 2))
+                end
+              end
+
+              context 'and every action has a key' do
+                let(:open_window) { instance_double(Proc, call: frontend) }
+                let(:frontend) do
+                  instance_double(
+                    Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 4)
+                  )
+                end
+                let(:console) { instance_double(Ruby::Nes::Console) }
+                let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil, close: nil) }
+
+                before do
+                  config = "keys:\n  pause: space\ngamepad:\n  a: right_trigger_1\ngamepad_mappings: 0300,Pad\n" \
+                           "video:\n  scale: 4\n  crop_overscan: true\naudio:\n  volume: 40\n"
                   File.write(config_path, config)
                   allow(Ruby::Nes::CommandLine::Game).to receive(:new).and_return(game)
-                  allow(Ruby::Nes::CommandLine::Controls).to receive(:new).and_call_original
+                  allow(Ruby::Nes::CommandLine::SettingsFile).to receive(:new).and_call_original
                   window.run(console, options, jit_name: 'zjit')
                 end
 
-                it 'opens it with the keys, the gamepad config, the viewport, the JIT and the audio' do
+                # The command line's scale and aspect win over the file's; the file's crop holds (plan 41, decision 7).
+                it 'opens it with the keys, the gamepad config, the viewport, the volume, the JIT and the audio' do
                   expect(open_window).to have_received(:call).with(
                     keys: a_hash_including(pause: ['space'], a: ['x']),
                     gamepad_buttons: a_hash_including(a: ['right_trigger_1'], start: ['middle_right']),
                     gamepad_mappings: '0300,Pad',
                     viewport: an_object_having_attributes(width: 585, height: 448),
+                    volume: Ruby::Nes::Frontends::Volume.new(level: 4),
                     jit_name: 'zjit',
                     audio: true
                   )
@@ -166,13 +199,16 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                     rom_path: 'game.nes',
                     directory: saves_directory,
                     error_output:,
-                    controls: an_instance_of(Ruby::Nes::CommandLine::Controls)
+                    screens: {
+                      controls: an_instance_of(Ruby::Nes::CommandLine::Controls),
+                      settings: an_instance_of(Ruby::Nes::CommandLine::Panel)
+                    }
                   )
                   expect(game).to have_received(:play).with(frontend)
                 end
 
-                it 'gives the controls screen the config read and its file' do
-                  expect(Ruby::Nes::CommandLine::Controls).to have_received(:new).with(
+                it 'gives the screens the config read and its file' do
+                  expect(Ruby::Nes::CommandLine::SettingsFile).to have_received(:new).with(
                     config: an_object_having_attributes(keys: a_hash_including(pause: ['space'])),
                     config_path:,
                     default_config_path:,
@@ -192,7 +228,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
               context 'and an action is left without a key' do
                 let(:open_window) { instance_double(Proc, call: frontend) }
-                let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+                let(:frontend) do
+                  instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+                end
                 let(:console) { instance_double(Ruby::Nes::Console) }
                 let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil, close: nil) }
 
@@ -224,7 +262,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
     after { FileUtils.remove_entry(directory) }
 
-    context 'when the key config cannot be read' do
+    context 'when the config cannot be read' do
       let(:open_window) { instance_double(Proc, call: nil) }
       let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
 
@@ -234,7 +272,7 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
       end
     end
 
-    context 'when the key config is valid' do
+    context 'when the config is valid' do
       context "but its folder is under the home of a user who doesn't exist" do
         let(:open_window) { instance_double(Proc, call: nil) }
         let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
@@ -263,7 +301,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
       context 'and the folder can be read' do
         context 'but the browser fails' do
           let(:open_window) { instance_double(Proc, call: frontend) }
-          let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+          let(:frontend) do
+            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+          end
           let(:options) { Ruby::Nes::CommandLine::Options.parse([directory, '--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser) }
 
@@ -279,9 +319,32 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
           end
         end
 
+        context "and the window's volume was changed" do
+          let(:open_window) { instance_double(Proc, call: frontend) }
+          let(:frontend) do
+            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 5))
+          end
+          let(:options) { Ruby::Nes::CommandLine::Options.parse([directory, '--config', config_path]) }
+          let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
+
+          before do
+            File.write(config_path, "keys:\n  pause: space\n")
+            allow(Ruby::Nes::CommandLine::Browser).to receive(:new).and_return(browser)
+            window.browse(options, jit_name: 'yjit')
+          end
+
+          it 'keeps the volume in the config file as the window closes', :aggregate_failures do
+            expect(Ruby::Nes::Frontends::Config.parse(File.read(config_path)).volume)
+              .to eq(Ruby::Nes::Frontends::Volume.new(level: 5))
+            expect(frontend).to have_received(:close)
+          end
+        end
+
         context 'and the command line names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
-          let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+          let(:frontend) do
+            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+          end
           let(:folder) { File.join(directory, 'games') }
           let(:options) { Ruby::Nes::CommandLine::Options.parse([folder, '--config', config_path, '--no-audio']) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
@@ -302,7 +365,10 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
               directory: saves_directory,
               audio_sample_rate: nil,
               error_output:,
-              controls: an_instance_of(Ruby::Nes::CommandLine::Controls)
+              screens: {
+                controls: an_instance_of(Ruby::Nes::CommandLine::Controls),
+                settings: an_instance_of(Ruby::Nes::CommandLine::Panel)
+              }
             )
             expect(browser).to have_received(:run)
           end
@@ -314,7 +380,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
         context 'and only the config names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
-          let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+          let(:frontend) do
+            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+          end
           let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
 
@@ -333,7 +401,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
         context 'and neither names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
-          let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, close: nil) }
+          let(:frontend) do
+            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+          end
           let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
 

@@ -3,13 +3,14 @@
 require 'ruby/nes/command_line'
 
 # The command line's arguments (plan 16, decision 7; plan 18): `ruby-nes ROM [--jit=none|yjit|zjit]`, then the window's
-# `[--scale N] [--aspect square|8:7] [--crop-overscan] [--config PATH]` or the headless run's `--headless [--frames N]
-# [--screenshot FRAME:PATH] [--input SCRIPT]`. The window takes a folder of ROMs instead, or no path at all, for the ROM
-# browser (plan 37); the headless run needs a ROM. Frames count from 1 and numbers are decimal; 60 frames, one second of
-# emulation, when --frames is not given; YJIT, a 3× window of square pixels showing the whole frame and the default
-# config with sound otherwise. --help and --version ask only for information, so they need no ROM. A run makes audio
-# (at Audio::SAMPLE_RATE, plan 24) when its frontend plays or keeps it: the window unless --no-audio, the headless run
-# only with --wav.
+# `[--scale N] [--aspect square|8:7] [--[no-]crop-overscan] [--config PATH]` or the headless run's `--headless
+# [--frames N] [--screenshot FRAME:PATH] [--input SCRIPT]`. The window takes a folder of ROMs instead, or no path at
+# all, for the ROM browser (plan 37); the headless run needs a ROM. Frames count from 1 and numbers are decimal; 60
+# frames, one second of emulation, when --frames is not given; YJIT and the default config with sound otherwise. The
+# window's scale, pixel aspect and crop are left to the config file unless given, and then win over it for the run
+# (plan 41, decision 7). --help and --version ask only for information, so they need no ROM. A run makes audio (at
+# Audio::SAMPLE_RATE, plan 24) when its frontend plays or keeps it: the window unless --no-audio, the headless run only
+# with --wav.
 RSpec.describe Ruby::Nes::CommandLine::Options do
   describe '.parse' do
     context 'when --help is given' do
@@ -131,9 +132,9 @@ RSpec.describe Ruby::Nes::CommandLine::Options do
                   path: 'game.nes',
                   jit: 'yjit',
                   headless: false,
-                  scale: 3,
-                  pixel_aspect: 1,
-                  crop_overscan: false,
+                  scale: nil,
+                  pixel_aspect: nil,
+                  crop_overscan: nil,
                   config_path: nil,
                   frames: 60,
                   screenshots: {},
@@ -142,6 +143,14 @@ RSpec.describe Ruby::Nes::CommandLine::Options do
                   wav_path: nil,
                   information: nil
                 )
+              end
+            end
+
+            context 'and --no-crop-overscan is given' do
+              let(:arguments) { %w[game.nes --no-crop-overscan] }
+
+              it 'keeps the overscan shown' do
+                expect(described_class.parse(arguments).crop_overscan).to be(false)
               end
             end
 
@@ -219,6 +228,59 @@ RSpec.describe Ruby::Nes::CommandLine::Options do
         it 'is the audio sample rate' do
           expect(options.audio_sample_rate).to eq(48_000)
         end
+      end
+    end
+  end
+
+  describe '#viewport_over' do
+    subject(:options) { described_class.parse(arguments) }
+
+    context 'when no viewport option is given' do
+      let(:arguments) { %w[game.nes] }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+
+      it 'is the viewport given' do
+        expect(options.viewport_over(viewport)).to eq(viewport)
+      end
+    end
+
+    context 'when --scale is given' do
+      let(:arguments) { %w[game.nes --scale 2] }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+
+      it 'is the viewport at that scale' do
+        expect(options.viewport_over(viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true))
+      end
+    end
+
+    context 'when --aspect is given' do
+      let(:arguments) { %w[game.nes --aspect square] }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+
+      it 'is the viewport with that pixel aspect' do
+        expect(options.viewport_over(viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: 1, crop_overscan: true))
+      end
+    end
+
+    context 'when --crop-overscan is given' do
+      let(:arguments) { %w[game.nes --crop-overscan] }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'is the viewport with the overscan cropped' do
+        expect(options.viewport_over(viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: 1, crop_overscan: true))
+      end
+    end
+
+    context 'when --no-crop-overscan is given' do
+      let(:arguments) { %w[game.nes --no-crop-overscan] }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: 1, crop_overscan: true) }
+
+      it 'is the viewport with the overscan shown' do
+        expect(options.viewport_over(viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 4, pixel_aspect: 1, crop_overscan: false))
       end
     end
   end

@@ -4,39 +4,33 @@ module Ruby
   module Nes
     class CommandLine
       # The controls screen in the window (plan 40), opened from the pause menu (CommandLine::Pause) and the ROM list's
-      # menu (CommandLine::Browser). Each frame the window gets a frame of silence, unless paused, and the screen's
-      # picture (Frontends::Settings::Editor); then the menu's key or buttons, read as the frame was presented, cancel a
-      # capture going on, or else leave the screen; otherwise the editor is told controller 1's presses
-      # (Frontends::Screens::ButtonPresses) and the keys pressed and the gamepad buttons tapped. A capture begun, a
-      # capture cancelled or a change made starts the window's input over (Frontends::Base#resume), so the button that
-      # began it, or the key just bound, is no press; a change rebinds the window at once. Leaving the screen, however
-      # it is left, the controls changed since the file was last written are written to it (CommandLine::ConfigFile,
-      # decision 6) and the window says so, or why they could not be, which the error output says too, to be written the
-      # next time the screen is left; the next opening starts from the controls the window uses either way. The window's
-      # hotkeys stay live meanwhile: a key or button captured that is also a hotkey does what it does, which only the
-      # frame rate overlay outlives (`resume` starts the rest over).
-      # Off the hot path: once per menu frame.
+      # menu (CommandLine::Browser). Each frame the window gets the screen's picture (Frontends::Settings::Editor),
+      # filling the frame with silence itself (plan 41, decision 9); then the menu's key or buttons, read as the frame
+      # was presented, cancel a capture going on, or else leave the screen; otherwise the editor is told controller 1's
+      # presses (Frontends::Screens::ButtonPresses) and the keys pressed and the gamepad buttons tapped. A capture
+      # begun, a capture cancelled or a change made starts the window's input over (Frontends::Base#resume), so the
+      # button that began it, or the key just bound, is no press; a change rebinds the window at once. Leaving the
+      # screen, however it is left, the controls go to the window's CommandLine::SettingsFile, which writes them when
+      # they changed (decision 6) and says so, or why they could not be (plan 41); the next opening starts from them.
+      # The window's hotkeys stay live meanwhile: a key or button captured that is also a hotkey does what it does,
+      # which only the frame rate overlay outlives (`resume` starts the rest over). Off the hot path: once per menu
+      # frame.
       class Controls
         SAVED = 'Controls saved'
         BACK = Frontends::Screens::Choices::BACK
         # What the editor says after which the window's input starts over.
         STARTING_OVER = [Frontends::Settings::Editor::CAPTURING, Frontends::Settings::Editor::CHANGED].freeze
 
-        # `config` is the window's Frontends::Config, read from the file at `config_path`, or from the default
-        # file when it is nil; warnings go to `error_output`.
-        def initialize(config:, config_path:, default_config_path:, error_output:)
-          @config = config
-          @written_text = config.text
-          @config_path = config_path
-          @default_config_path = default_config_path
-          @error_output = error_output
+        # `settings_file` is the window's CommandLine::SettingsFile (plan 41).
+        def initialize(settings_file:)
+          @settings_file = settings_file
         end
 
         # Runs the screen in `frontend` (Frontends::Base) until it is left or the window stops.
         def open(frontend)
-          editor = Frontends::Settings::Editor.new(@config)
+          editor = Frontends::Settings::Editor.new(@settings_file.config)
           run(editor, frontend)
-          save(editor.config, frontend)
+          @settings_file.save(editor.config, frontend, SAVED)
         end
 
         private
@@ -44,7 +38,6 @@ module Ruby
         def run(editor, frontend)
           button_presses = Frontends::Screens::ButtonPresses.new.tap { it.presses(frontend.button_states.first) }
           while frontend.running?
-            frontend.queue_silence unless frontend.paused?
             frontend.present(editor.picture)
             outcome = frontend.menu_requested? ? escape(editor, frontend) : follow(editor, button_presses, frontend)
             return if outcome == BACK
@@ -71,19 +64,6 @@ module Ruby
 
         def rebind(config, frontend)
           frontend.rebind(keys: config.keys, gamepad_buttons: config.gamepad_buttons)
-        end
-
-        def save(config, frontend)
-          @config = config
-          text = config.text
-          return if text == @written_text
-
-          ConfigFile.write(text, @config_path, default_path: @default_config_path)
-          @written_text = text
-          frontend.notify(SAVED)
-        rescue SystemCallError => error
-          frontend.notify(error.message)
-          @error_output.puts("ruby-nes: #{error.message}")
         end
       end
     end
