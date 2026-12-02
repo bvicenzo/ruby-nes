@@ -163,18 +163,19 @@ where to put it.
 bundle exec exe/ruby-nes roms/smb3.nes
 ```
 
-The window opens at 3× scale and runs under YJIT, with sound.
+The window opens at 3× scale and runs under YJIT, with sound, unless the settings screen (see below) set it otherwise.
 
 | Option | Default | What it does |
 |---|---|---|
 | `--jit none\|yjit\|zjit` | `yjit` | The JIT the emulator runs under, enabled at startup. |
-| `--scale N` | `3` | Window scale. |
-| `--aspect square\|8:7` | `square` | Square pixels, or the 8:7 pixel aspect of a TV. |
-| `--crop-overscan` | off | Shows lines 8 to 231 only, as TVs did. |
-| `--config PATH` | `~/.config/ruby-nes/config.yml` | The keys and gamepad configuration file. |
+| `--scale N` | the config's, else `3` | Window scale. |
+| `--aspect square\|8:7` | the config's, else `square` | Square pixels, or the 8:7 pixel aspect of a TV. |
+| `--[no-]crop-overscan` | the config's, else off | Shows lines 8 to 231 only, as TVs did (or all 240). |
+| `--config PATH` | `~/.config/ruby-nes/config.yml` | The configuration file: keys, gamepad, volume and video. |
 | `--no-audio` | off | No sound; the timer paces the frames. |
 
-`bundle exec exe/ruby-nes --help` lists every option.
+`bundle exec exe/ruby-nes --help` lists every option. `--scale`, `--aspect` and `--crop-overscan` win over the config
+file for the run they are given in, and are not written to it.
 
 ### The ROM browser
 
@@ -192,7 +193,7 @@ roms_directory: ~/games/nes
 
 - **Moving.** Up and down move through the list, left and right a page at a time, from the keyboard or the first
   gamepad. A or Start starts the game. Escape, or L + R on the gamepad, opens the list's menu: RESUME, CONTROLS (see
-  The controls screen) or QUIT.
+  The controls screen), SETTINGS (see The settings screen) or QUIT.
 - **Back to the list.** BACK TO LIST in a game's pause menu goes back to it, writing the game's battery save first.
 - **Names and marks.** A game shows under its file name, without the tags in brackets, such as `(USA)`, which show
   under the preview. ♥ marks a game with a battery save, ★ one with save states. A ROM ruby-nes cannot run, such as
@@ -214,6 +215,7 @@ Escape in a game, or L and R held together on the gamepad, pauses it under a men
   states). B goes back to the menu.
 - **RESET** presses the console's reset button.
 - **CONTROLS** opens the controls screen (see below); leaving it comes back to this menu.
+- **SETTINGS** opens the settings screen (see below), the same way.
 - **BACK TO LIST** returns to the ROM browser, in a game started from it.
 - **QUIT** closes ruby-nes, writing the game's battery save first.
 
@@ -224,7 +226,8 @@ pauses without a menu.
 ### The controls screen
 
 CONTROLS, in the pause menu or in the list's menu, lists every NES button and emulator action with its keys, on the
-KEYBOARD page, or its gamepad buttons, on the GAMEPAD page; left and right turn the page.
+KEYBOARD page, or its gamepad buttons, on the GAMEPAD page; left and right turn the page. The list scrolls as the focus
+moves past its last row.
 
 - **Changing.** Move to an action and press A (or Start), then press the new key, or press and let go the new gamepad
   button. It replaces the action's keys or buttons and works at once. A key or button another action had leaves that
@@ -242,6 +245,29 @@ The emulator's keys keep working on the screen: capturing F, for instance, also 
 Gamepad buttons are named by their place on a SNES-style pad: A, B, X, Y, L, R, SELECT, START and the D-pad; L2, R2,
 L3, R3 and GUIDE for the buttons such a pad lacks.
 
+### The settings screen
+
+SETTINGS, in the pause menu or in the list's menu, sets the sound and the picture. Up and down pick a setting, left and
+right change it, and the change applies at once:
+
+- **VOLUME**, from 0% to 100% in steps of 10, each step a short beep at the new level, so it can be judged over the
+  menu's silence (a muted window says MUTED until a step unmutes it). The steps follow the ear: each one sounds like
+  the same change.
+- **SCALE**, the window's size, up to the largest the monitor fits.
+- **ASPECT**, SQUARE pixels or 8:7, the pixel aspect of a TV.
+- **OVERSCAN**, SHOWN (all 240 lines) or CROPPED (lines 8 to 231, as TVs did). A change of aspect or overscan that no
+  longer fits the monitor lowers the scale to the largest that does.
+
+Leaving the screen, with B or Escape, writes what it shows to the config file and says "Settings saved", unless nothing
+was changed; a scale, aspect or crop given on the command line is written only when the screen changed something.
+
+Minus and equal (where + is on most layouts) lower and raise the volume anywhere, a game or a menu, and M mutes it and
+back, each with a message ("Volume 60%", "Muted"). A config file that already gives M, minus or equal to another action
+keeps them there, the file winning as always, and the volume action left without a key is named on the error output as
+ruby-nes starts ("no key for mute"); give it another key on the controls screen. The level a key leaves is written to
+the config file as the window closes (muting lasts for the session only), so a hand-written file is rewritten then, its
+comments dropped, as the controls screen does: the file written by hand is kept beside it as `config.yml.bak`.
+
 ### Keys
 
 | NES controller | Key | | Emulator | Key |
@@ -253,6 +279,8 @@ L3, R3 and GUIDE for the buttons such a pad lacks.
 | D-pad | Arrow keys | | Save state | F5 |
 | | | | Load state | F7 |
 | | | | Previous / next state slot | F6 / F8 |
+| | | | Volume down / up | - / = |
+| | | | Mute | M |
 | | | | Quit at once | none |
 
 Keys are set on the controls screen, or in `~/.config/ruby-nes/config.yml`, or in the file given with `--config`. Each action takes a key name or
@@ -268,6 +296,17 @@ keys:
 Quitting is in the menu, so `quit` has no key unless the file gives it one; `quit: escape` brings back Escape as it was
 before the menu (in a game started from the list it returns to the list, elsewhere it quits), and leaves the menu to
 L + R on the gamepad.
+
+The settings screen's values are two sections of the same file, each setting left out keeping its default:
+
+```yaml
+audio:
+  volume: 70            # 0 to 100, in steps of 10 (100)
+video:
+  scale: 4              # 1 and up (3)
+  aspect: '8:7'         # square or '8:7', quoted: YAML reads a bare 8:7 as a number (square)
+  crop_overscan: true   # true or false (false)
+```
 
 ### Gamepads
 

@@ -375,13 +375,14 @@ audio device does not open runs silent, paced by the timer. Before the stream op
 device must not ask for more samples at a time than fit beside one sub-buffer, or raylib serves the rest as silence
 and the audio pacing slows down (the Pulse client's default, about 1024 samples, held the window at 53.4 fps). An
 emulator slower than the speaker never waits: the stream runs dry between chunks and raylib zero-fills it, so an
-underrun is a gap of silence (plan 24, decision 2; at plan 25's ~23 frames per second the music is choppy). While paused
-the window queues a chunk of silence per frame, so the pacing goes on and the speaker is silent. `--no-audio` opens no
+underrun is a gap of silence (plan 24, decision 2; at plan 25's ~23 frames per second the music is choppy). A frame
+presented with no audio of its own (paused, in a menu) gets a chunk of silence (plan 41), so the pacing goes on and the
+speaker is silent. `--no-audio` opens no
 audio device and paces by the timer.
 Its gem, `raylib-bindings` (FFI, the library built in for each platform), is in the optional `frontends` Gemfile group
 (`bundle config set --local with frontends`), so neither the core nor CI needs it; specs that open its window are
 tagged `frontend_library:` and skipped without it.
-`exe/ruby-nes ROM [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--crop-overscan] [--config PATH]
+`exe/ruby-nes ROM [--jit=none|yjit|zjit] [--scale N] [--aspect square|8:7] [--[no-]crop-overscan] [--config PATH]
 [--no-audio]` or `--headless [--frames COUNT] [--screenshot FRAME:PATH]... [--input SCRIPT] [--wav PATH]` is
 `CommandLine`: the console makes audio only when the run plays or keeps it (`Options#audio_sample_rate`), and
 `Frontends::Headless` keeps the samples and writes them with `Frontends::Wav` (mono 16-bit PCM) when it closes,
@@ -438,13 +439,13 @@ outlives a game in the ROM browser (plan 37), in two layers:
   frame buffer's hash) until 30 mark the moving picture, or a minute passes, and the state is cached there. A cartridge
   the preview cannot load gives its reason (`Preview#problem`), which the screen shows as it shows a ROM's own.
 - **The loop, in `CommandLine`.** `CommandLine::Window#browse` reads the config, picks the folder (the command line's,
-  else `roms_directory:`, else `roms/`), lists it and opens the window; `CommandLine::Browser` runs the menu, asking the
-  window for a frame of silence each frame (`Frontends::Base#queue_silence`; while paused the window queues its own) so
-  the audio keeps pacing it, plays the ROM started as a `Game` on a console of
-  its own, and goes back to the list, read again, when the game ends: BACK TO THE LIST in its pause menu
-  (`Frontends::Base#leave`). The window's close button and QUIT in a menu (`Frontends::Base#closed?`, `#quit`) end the
-  browser, and `Frontends::Base#next_screen` starts the hotkeys, the menu's buttons, the screen left and the queued
-  audio over between screens, the buttons held then kept from the next screen until let go (plan 38).
+  else `roms_directory:`, else `roms/`), lists it and opens the window; `CommandLine::Browser` runs the menu, the window
+  filling each frame with silence so the audio keeps pacing it (plan 41, decision 9; plan 37 asked for it with a
+  `queue_silence` each frame), plays the ROM started as a `Game` on a console of its own, and goes back to the list,
+  read again, when the game ends: BACK TO THE LIST in its pause menu (`Frontends::Base#leave`). The window's close
+  button and QUIT in a menu (`Frontends::Base#closed?`, `#quit`) end the browser, and `Frontends::Base#next_screen`
+  starts the hotkeys, the menu's buttons, the screen left and the queued audio over between screens, the buttons held
+  then kept from the next screen until let go (plan 38).
 
 The menus over a paused screen (plan 38) are in three layers:
 
@@ -459,20 +460,20 @@ The menus over a paused screen (plan 38) are in three layers:
   with a state starred, only those loadable; `Screen#slots`, laid out as the browser's list), whose slot chosen is the
   choice. The picture of the slot in focus is `Saves::StatePictures`: the state restored into a console of its own,
   built from the playing console's cartridge and sound, once per move of the focus, so its palette indices are exact.
-- **The loop, in `CommandLine`.** `CommandLine::MenuLoop` runs a menu in the window: a frame of silence and the menu's
-  picture each frame, then the menu's key or buttons, read as the frame was presented, close it as RESUME, or the menu
-  is told controller 1's presses, a button held as it opens being no press. `CommandLine::Pause` is the game's pause
-  menu, which `Frontends::Driver` opens (its `pause_menu:`, `Driver::NoPauseMenu` by default) when the frontend asks
-  (`Frontends::Base#menu_requested?`), taking that turn: it does the choice (`Saves::StateSlots#pick` and `#perform`
-  for a slot, `Console#reset`, `Frontends::Base#leave` or `#quit`) and resumes the window
-  (`Frontends::Base#resume`: the hotkeys and `MenuCombination` start over, so the L + R that closed a menu does not
-  open it again, and `Frontends::HeldOver` keeps the buttons then held from the screen under the menu until let go).
+- **The loop, in `CommandLine`.** `CommandLine::MenuLoop` runs a menu in the window: the menu's picture each frame, the
+  window filling the frame with silence, then the menu's key or buttons, read as the frame was presented, close it as
+  RESUME, or the menu is told controller 1's presses, a button held as it opens being no press. `CommandLine::Pause` is
+  the game's pause menu, which `Frontends::Driver` opens (its `pause_menu:`, `Driver::NoPauseMenu` by default) when the
+  frontend asks (`Frontends::Base#menu_requested?`), taking that turn: it does the choice (`Saves::StateSlots#pick` and
+  `#perform` for a slot, `Console#reset`, `Frontends::Base#leave` or `#quit`) and resumes the window
+  (`Frontends::Base#resume`: the hotkeys and `MenuCombination` start over, so the L + R that closed a menu does not open
+  it again, and `Frontends::HeldOver` keeps the buttons then held from the screen under the menu until let go).
   `CommandLine::Browser` opens the list's menu (RESUME, QUIT) over the list the same way, and resumes the window after
   RESUME, which also un-pauses a list paused with P. `HeldOver` learns a button was let go only when the buttons are
-  read, which a game paused with P does not do: a button held as a menu closed, let go while paused and held again
-  stays hidden until let go once more. The window asks
-  for the menu with the `menu` hotkey (Escape; `quit` has no key by default) or with L + R held together on the first
-  gamepad (`Frontends::MenuCombination`, on the frame the second becomes held).
+  read, which a game paused with P does not do: a button held as a menu closed, let go while paused and held again stays
+  hidden until let go once more. The window asks for the menu with the `menu` hotkey (Escape; `quit` has no key by
+  default) or with L + R held together on the first gamepad (`Frontends::MenuCombination`, on the frame the second
+  becomes held).
 
 The controls screen (plan 40), reached through CONTROLS in the pause menu and in the list's menu, rebinds keys and
 gamepad buttons without editing YAML:
@@ -502,6 +503,43 @@ gamepad buttons without editing YAML:
   next leaving. `CommandLine::Window` hands one `Controls` to the game and the browser, so the next opening starts from
   the controls the window uses. The menus reopen with the focus on CONTROLS. The window's hotkeys stay live on the
   screen: capturing F also toggles the overlay.
+
+The volume and the settings screen (plan 41), reached through SETTINGS beside CONTROLS, set the window's sound and
+picture without editing YAML or the command line:
+
+- **The config's sections.** `Frontends::Config` (out of plan 18's `KeyConfig`) holds the window's settings: `keys:`
+  and `gamepad:` through `Config::Bindings`, and `audio:` (`volume`, 0-100 in steps of 10) and `video:` (`scale`,
+  `aspect`, `crop_overscan`) through `Config::Audio` and `Config::Video`, each a `Config::Fields` of `Config::Field`s
+  (a default, what it takes, a predicate) that reads the settings given, keeps the defaults of the others, refuses
+  anything else, and writes back only what differs. `aspect` must be quoted: YAML reads a bare `8:7` as 29220, and the
+  error says so. `--scale`, `--aspect` and `--[no-]crop-overscan` are nil until given and win over the file for the
+  run (`Options#viewport_over`).
+- **The volume.** `Frontends::Volume` is a level 0-10 and a mute (a value: `down`, `up`, `mute`, `after(action)` for
+  the hotkeys), its gain the level's fraction squared, so each step sounds like the same change. The window applies it
+  with raylib's `SetAudioStreamVolume` (`RaylibAudioStream#volume=`), so the samples, and a headless run's WAV, stay as
+  the console made them. `Frontends::Hotkeys#volume_action` (minus, equal, M by default) steps it on any screen, with a
+  notice. The file keeps the level only: muting is the session's.
+- **The picture.** `Frontends::Viewport` is a `Data`: `DEFAULT`, `PIXEL_ASPECTS`, `largest_scale(width:, height:)`
+  within a monitor and `fitted`. The window's `viewport=` resizes it (`SetWindowSize`, which Hyprland honours for
+  raylib's fixed-size X11 window), centres it again on its monitor (`SetWindowPosition`: a resized window keeps its top
+  left corner) and places the picture and the notice again; `largest_scale(viewport)` reads the
+  current monitor's size.
+- **Silence.** `AudioPacing#close_frame`, as the window presents a frame, queues a chunk of silence for a frame that
+  queued no audio of its own, instead of "while paused", so the menus no longer ask for it
+  (`Frontends::Base#queue_silence` is gone): a paused game still gets silence, and the settings screen's
+  `Frontends::Tone` (a 480 Hz square at one pulse channel's full level, `Apu::Mixer::PULSE_TABLE[15]`, for six frames)
+  plays alone over a game paused with P.
+- **The screen, in `Frontends::Settings`.** `Panel` holds VOLUME, SCALE, ASPECT and OVERSCAN as a `Screens::Choices`
+  column; left and right turn the one in focus (`Volume#down`/`#up`, or `Dial.turn` through the scales that fit, the
+  aspects, the crops), a change of aspect or overscan that no longer fits lowering the scale. Its picture is
+  `Settings::Screen`'s, now titled by its caller and with tabs only for the controls screen, whose list of 21 entries
+  scrolls over 18 rows (`Choices#visible`).
+- **The loop and the file, in `CommandLine`.** `CommandLine::SettingsFile` (out of `Controls`) holds the window's
+  config and writes it when its text changed; the controls screen and `CommandLine::Panel` save through it as they are
+  left, the panel only when the player changed something, so a command line option does not reach the file by
+  opening the screen. As the window closes, however its run ends, it writes the volume the window plays at when it
+  changed. `CommandLine::Pause` and `Browser` open their screens from a table (`screens:`, CONTROLS and SETTINGS), and
+  reopen the menu on the entry left.
 
 `bench/frontends.rb` and `rake bench:frontends` run and time the backend unpaced; its tone still reaches the speaker,
 as the audio pacing submits whatever the stream has room for when samples are queued.
@@ -651,13 +689,14 @@ most calls.
 | `lib/ruby/nes/input/` | `Ruby::Nes::Input::Controller`, `::ControllerPorts` | a standard controller; the device answering `$4016`/`$4017` |
 | `lib/ruby/nes/audio.rb` | `Ruby::Nes::Audio` | the sample rate and the RC time constant (plan 24) |
 | `lib/ruby/nes/audio/` | `Ruby::Nes::Audio::Resampler`, `::OutputStage`, `::HighPassFilter`, `::LowPassFilter`, `::SampleBuffer` | the box resampler, the NES's output filters and 16-bit conversion, the frame's samples (plan 24) |
-| `lib/ruby/nes/frontends/` | `Ruby::Nes::Frontends::Base`, `::Driver` (`::Driver::NoFrameObserver`, `::Driver::NoStates`, `::Driver::NoPauseMenu`), `::MenuCombination`, `::HeldOver`, `::Headless`, `::InputScript`, `::Palette`, `::Png`, `::Screenshot`, `::Wav`, `::Controls`, `::Gamepad`, `::Players`, `::StickDirections`, `::Raylib`, `::RaylibInput`, `::RaylibLibrary`, `::RaylibAudioStream`, `::AudioDeviceLatency`, `::RaylibPicture`, `::Viewport`, `::Config` (`::Config::Bindings`), `::KeyBindings`, `::Hotkeys`, `::OppositeDirections`, `::FramePacing`, `::AudioPacing`, `::FrameRate`, `::MonotonicClock`, `::Notice` | the frontend contract and its loop, the headless frontend and its input script, RGB conversion, PNG encoding (plan 16); keys to controller buttons and the raylib window (plan 17), the frame on the GPU (plan 32); the window's viewport, key config, hotkeys, direction filter, pacing and frame rate (plan 18); WAV encoding, the raylib audio stream and audio-driven pacing (plan 24), the audio device's latency (plan 39); gamepads, both players and the raylib input (plan 36); a frame as a PNG image and the window's messages (plan 35). Never loaded by `lib/ruby/nes.rb` |
+| `lib/ruby/nes/frontends/` | `Ruby::Nes::Frontends::Base`, `::Driver` (`::Driver::NoFrameObserver`, `::Driver::NoStates`, `::Driver::NoPauseMenu`), `::MenuCombination`, `::HeldOver`, `::Headless`, `::InputScript`, `::Palette`, `::Png`, `::Screenshot`, `::Wav`, `::Controls`, `::Gamepad`, `::Players`, `::StickDirections`, `::Raylib`, `::RaylibInput`, `::RaylibLibrary`, `::RaylibAudioStream`, `::AudioDeviceLatency`, `::RaylibPicture`, `::Viewport`, `::Config` (`::Config::Bindings`, `::Config::Field`, `::Config::Fields`, `::Config::Audio`, `::Config::Video`), `::KeyBindings`, `::Hotkeys`, `::OppositeDirections`, `::FramePacing`, `::AudioPacing`, `::FrameRate`, `::MonotonicClock`, `::Notice`, `::ButtonTaps`, `::Volume`, `::Tone` | the frontend contract and its loop, the headless frontend and its input script, RGB conversion, PNG encoding (plan 16); keys to controller buttons and the raylib window (plan 17), the frame on the GPU (plan 32); the window's viewport, key config, hotkeys, direction filter, pacing and frame rate (plan 18); WAV encoding, the raylib audio stream and audio-driven pacing (plan 24), the audio device's latency (plan 39); gamepads, both players and the raylib input (plan 36); a frame as a PNG image and the window's messages (plan 35); the pad's taps (plan 40); the window's volume, the settings screen's tone and the config's `audio:` and `video:` (plan 41). Never loaded by `lib/ruby/nes.rb` |
 | `lib/ruby/nes/frontends/screens.rb`, `frontends/screens/` | `Ruby::Nes::Frontends::Screens::Colours`, `::PixelFont`, `::ButtonPresses`, `::Cursor`, `::Canvas`, `::Layout`, `::Shade`, `::Choices` | what the window's menus share (plan 38, out of plan 37's browser): their colours, the 8 × 8 font, presses and focus from controller 1, the frame they draw in and where things go on it, the paused picture dimmed, a column of entries |
 | `lib/ruby/nes/frontends/pause.rb`, `frontends/pause/` | `Ruby::Nes::Frontends::Pause::Choice`, `::Screen`, `::SlotPicker`, `::Menu` | the menus over a paused screen (plan 38): the pause menu over a game and the ROM list's menu, the slot picker with the picture of the slot in focus |
 | `lib/ruby/nes/frontends/browser.rb`, `frontends/browser/` | `Ruby::Nes::Frontends::Browser::RomName`, `::Rom`, `::RomList`, `::MotionWatch`, `::PreviewCache`, `::Preview`, `::Screen`, `::Menu`, `::EmptyMenu` | the ROM browser's screen (plan 37): the ROMs of a folder, their names and marks, navigation from controller 1, the preview of the game in focus from a cached save state, and the menu composed as an NES frame with an 8 × 8 font of its own. Loadable without raylib; never loaded by `lib/ruby/nes.rb` |
+| `lib/ruby/nes/frontends/settings.rb`, `frontends/settings/` | `Ruby::Nes::Frontends::Settings::Bindings`, `::Capture`, `::InputNames`, `::Menu`, `::Screen`, `::Editor`, `::Dial`, `::Panel` | the controls screen (plan 40): its bindings, captures, pages and picture; the settings screen (plan 41): the volume and the viewport turned with left and right, drawn as the controls screen is. Loadable without raylib; never loaded by `lib/ruby/nes.rb` |
 | `lib/ruby/nes/debug/` | `Ruby::Nes::Debug::Tracer` | tooling off the hot path |
 | `lib/ruby/nes/bits.rb` | `Ruby::Nes::Bits` | the bit constants hot paths use inline (`BYTE_MASK`, `PAGE_MASK`…) and readable bit helpers for code off the hot path |
-| `lib/ruby/nes/command_line.rb`, `command_line/` | `Ruby::Nes::CommandLine`, `::Options`, `::Jit`, `::ConfigFile`, `::Window`, `::RaylibWindow`, `::Game`, `::Browser`, `::MenuLoop`, `::Pause` | `exe/ruby-nes`: loads the core and the frontends, parses the arguments, enables the JIT, runs a ROM headless or in the window (plans 16 and 18); a game in an open window and the ROM browser's loop (plan 37); a menu's loop in the window and the pause menu's choices (plan 38) |
+| `lib/ruby/nes/command_line.rb`, `command_line/` | `Ruby::Nes::CommandLine`, `::Options`, `::Jit`, `::ConfigFile`, `::Window`, `::RaylibWindow`, `::Game`, `::Browser`, `::MenuLoop`, `::Pause`, `::Controls`, `::SettingsFile`, `::Panel` | `exe/ruby-nes`: loads the core and the frontends, parses the arguments, enables the JIT, runs a ROM headless or in the window (plans 16 and 18); a game in an open window and the ROM browser's loop (plan 37); a menu's loop in the window and the pause menu's choices (plan 38); the controls screen's loop (plan 40); the window's config file and the settings screen's loop (plan 41) |
 | `lib/ruby/nes/saves.rb`, `saves/` | `Ruby::Nes::Saves`, `::Directory`, `::AtomicFile`, `::BatteryFile`, `::BatteryKeeper`, `::NoBattery`, `::Shape`, `::ConstantsDigest`, `::ConsoleState`, `::StateFiles`, `::StatePictures`, `::StateSlots`, errors | the window's battery saves (plan 34): where they live, the `.sav` file, the keeper that loads the save and writes the RAM back; save states (plan 35): the console's shape, a state's bytes and their checks, the slots' files and the player's actions; atomic writes for both. Never loaded by `lib/ruby/nes.rb` |
 | `spec/support/test_roms.rb`, `spec/support/test_roms/` | `TestRoms`, `TestRoms::Manifest`, `::Fetcher`… | test ROM harness (plan 02): test tooling, not shipped in the gem |
 | `spec/support/blargg.rb`, `spec/support/blargg/` | `Blargg`, `Blargg::Report`, `::LegacyReport`, `::ScreenReport`, `::Runner`, `::Programs` | blargg's "Output at $6000" protocol, the 2005 ROMs' result at `$F8` (plan 14), the older shell's result line on screen (plan 19), and a runner that presses reset when asked (plan 12): test tooling, also used by `rake blargg:run`; specs in `spec/blargg/`, the real ROMs tagged `slow: true` |
@@ -943,3 +982,10 @@ presentation, in a frontend).
 | 118 | 2026-12-01 | An input captured replaces the action's inputs on that device and leaves the action that held it; the `menu` action cannot be changed on screen | The config file's rule, one input per action as console emulators do, lists coming back with the defaults; Escape and L + R stay a way out that cannot be lost (plan 40, decisions 2 and 7) | — |
 | 119 | 2026-12-01 | `gamepad:` binds hotkeys too, none by default, and the pad's hotkeys and captures fire as the button is let go, unless L and R were held together while it was held (`Frontends::ButtonTaps`) | L or R alone can save or load a state, and L + R still opens the menus without firing them; one rule for every pad button (plan 40, decisions 3 and 5) | When a pad hotkey is felt late |
 | 120 | 2026-12-01 | The controls screen has one page per device; pad buttons are shown by their place on a SNES pad (A, B, X, Y, L, R, SELECT, START), the rest as an Xbox-style pad's (L2, R2, L3, R3, GUIDE) | 32 columns of 8 pixels do not fit a key name and raylib's button names side by side; the letters match plan 36's layout (plan 40, decision 7) | — |
+| 121 | 2026-12-01 | `KeyConfig` is renamed `Frontends::Config`, its keys' sections `Config::Bindings`, beside `audio:` and `video:` read by one `Config::Fields` of `Config::Field`s | The file is the program's settings, not its keys; one reader of named settings with defaults keeps `audio:` and `video:` from repeating the same checks (plan 41, decision 8) | — |
+| 122 | 2026-12-01 | The volume is raylib's `SetAudioStreamVolume` on the window's stream, gain = (level / 10)², 11 levels shown as 0-100% | No work per sample and the WAV untouched; linear steps crowd the audible change into the low end (plan 41, decisions 1 and 2) | — |
+| 123 | 2026-12-01 | Minus, equal and M step and mute the volume on every screen; mute is the session's, the file keeps the level, written as the window closes | The keys where - and + are; a program never reopening silent without a word (plan 41, decisions 3, 6 and 10) | — |
+| 124 | 2026-12-01 | A frame presented with no audio of its own gets a chunk of silence (`AudioPacing#close_frame`), in place of "while paused" | A tone over a game paused with P would otherwise play beside a chunk of silence a frame, choppy (plan 41, decision 9) | — |
+| 125 | 2026-12-01 | The settings screen beeps a 480 Hz square of one pulse channel at full volume for 6 frames at each VOLUME step | The menus are silent, so a level needs a sound of its own to be judged; 480 Hz fits a frame's 800 samples in whole periods, one chunk built once (plan 41, decision 5) | — |
+| 126 | 2026-12-01 | `--scale`, `--aspect` and `--[no-]crop-overscan` win over the config for their run; the settings screen writes only when the player changed something on it | A run's option is the run's; opening the screen must not make it the file's (plan 41, decisions 7 and 11) | — |
+| 127 | 2026-12-01 | The settings screen offers no scale the monitor does not fit, and lowers the scale when a change of aspect or overscan no longer fits; a scale from the file or the command line opens as given | `SetWindowSize` past the monitor gives a window the compositor clips; the start is left as before (plan 41, decision 12) | — |
