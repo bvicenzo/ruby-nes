@@ -110,4 +110,48 @@ RSpec.describe Ruby::Nes::Frontends::Screens::Choices do
       end
     end
   end
+
+  describe '#visible' do
+    context 'when the rows are not given' do
+      subject(:choices) { described_class.new(entries: %i[resume reset quit]) }
+
+      it 'is every entry' do
+        expect(choices.visible).to eq(0...3)
+      end
+    end
+
+    context 'when there are more entries than rows' do
+      subject(:choices) { described_class.new(entries: %i[a b select start up down], rows: 3) }
+
+      let(:down) { Ruby::Nes::Input::Controller::BUTTONS.fetch(:down) }
+      let(:up) { Ruby::Nes::Input::Controller::BUTTONS.fetch(:up) }
+
+      context 'and the focus has not left the first rows' do
+        before { 2.times { choices.tick(down) } }
+
+        it 'is the first rows' do
+          expect(choices.visible).to eq(0...3)
+        end
+      end
+
+      context 'and down moved the focus past the last row shown' do
+        before { 4.times { choices.tick(down) } }
+
+        it 'is the rows ending at the focus' do
+          expect(choices.visible).to eq(2...5)
+        end
+      end
+
+      context 'and up then moved it above the first row shown' do
+        before do
+          5.times { choices.tick(down) }
+          4.times { choices.tick(up) }
+        end
+
+        it 'is the rows starting at the focus' do
+          expect(choices.visible).to eq(1...4)
+        end
+      end
+    end
+  end
 end

@@ -34,6 +34,12 @@ module Ruby
           ::Raylib.UpdateAudioStream(@stream, @buffer, chunk.size)
         end
 
+        # Scales what the stream plays by `gain`, 0.0-1.0 (Frontends::Volume#gain): raylib's mixer applies it at once
+        # (plan 41, decision 1), so the samples queued stay as the console made them.
+        def volume=(gain)
+          ::Raylib.SetAudioStreamVolume(@stream, gain)
+        end
+
         def close
           ::Raylib.UnloadAudioStream(@stream)
           ::Raylib.CloseAudioDevice

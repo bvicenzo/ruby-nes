@@ -26,7 +26,7 @@ module Ruby
           attr_reader :device
 
           def initialize
-            @choices = Screens::Choices.new(entries: ENTRIES, unavailable: FIXED)
+            @choices = Screens::Choices.new(entries: ENTRIES, unavailable: FIXED, rows: Screen::ENTRY_ROWS)
             @device = DEVICES.first
           end
 

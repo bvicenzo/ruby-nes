@@ -3,10 +3,10 @@
 require 'ruby/nes/frontends/settings'
 
 # The controls the controls screen edits (plan 40), each device's (`:keys`, `:gamepad`) actions to the names of their
-# inputs, from a Frontends::Config. An input assigned to an action replaces the action's inputs (decision 2) and
-# leaves the action that held it, as the config file's rule does; restoring an action's defaults takes them back from
-# the actions holding them, except from the menu action, which the screen never changes (decision 7). Its config is the file's to write, with the gamepad mappings and the ROMs folder it started
-# from.
+# inputs, from a Frontends::Config. An input assigned to an action replaces the action's inputs (decision 2) and leaves
+# the action that held it, as the config file's rule does; restoring an action's defaults takes them back from the
+# actions holding them, except from the menu action, which the screen never changes (decision 7). Its config is the
+# file's to write, with the gamepad mappings and the ROMs folder it started from.
 RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
   describe '#assign' do
     subject(:bindings) { described_class.new(Ruby::Nes::Frontends::Config.parse('')) }
@@ -120,15 +120,22 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Bindings do
   describe '#config' do
     subject(:bindings) { described_class.new(config) }
 
-    let(:config) { Ruby::Nes::Frontends::Config.parse("keys:\n  pause: space\nroms_directory: ~/nes\n") }
+    let(:config) do
+      Ruby::Nes::Frontends::Config.parse("keys:\n  pause: space\nroms_directory: ~/nes\naudio:\n  volume: 40\n")
+    end
 
     context 'when an input was assigned' do
       before { bindings.assign(:gamepad, :reset, 'middle') }
 
-      it "holds the new bindings, with the config's gamepad mappings and ROMs folder", :aggregate_failures do
+      it "holds the new bindings, with the config's other settings", :aggregate_failures do
         expect(bindings.config.keys).to include(pause: ['space'])
         expect(bindings.config.gamepad_buttons).to include(reset: ['middle'])
-        expect(bindings.config).to have_attributes(gamepad_mappings: nil, roms_directory: '~/nes')
+        expect(bindings.config).to have_attributes(
+          gamepad_mappings: nil,
+          roms_directory: '~/nes',
+          volume: Ruby::Nes::Frontends::Volume.new(level: 4),
+          viewport: Ruby::Nes::Frontends::Viewport::DEFAULT
+        )
       end
 
       it 'leaves the config it started from as it was' do

@@ -12,8 +12,9 @@ module Ruby
       # the stream so it needs no gem to load.
       module AudioDeviceLatency
         VARIABLE = 'PULSE_LATENCY_MSEC'
-        # 5 to 20 measured at 60 fps on PipeWire's Pulse server, 25 already at 53.5 (plan 39). Right only for sub-buffers
-        # of 800 samples at 48 kHz (Frontends::Raylib::SAMPLES_PER_FRAME, Audio::SAMPLE_RATE): shorter ones need less.
+        # 5 to 20 measured at 60 fps on PipeWire's Pulse server, 25 already at 53.5 (plan 39). Right only for
+        # sub-buffers of 800 samples at 48 kHz (Frontends::Base::SAMPLES_PER_FRAME, Audio::SAMPLE_RATE): shorter ones
+        # need less.
         LATENCY_MILLISECONDS = '15'
         LINUX = /linux/
 

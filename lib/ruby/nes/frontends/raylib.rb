@@ -21,6 +21,7 @@ require_relative 'raylib_input'
 require_relative 'raylib_library'
 require_relative 'raylib_picture'
 require_relative 'viewport'
+require_relative 'volume'
 
 module Ruby
   module Nes
@@ -37,19 +38,17 @@ module Ruby
       # let go (Frontends::HeldOver); the frame rate (Frontends::FrameRate) and the JIT are drawn over the frame
       # while the overlay is shown, and a message (Frontends::Notice, plan 35) at the bottom left while it lasts; after
       # each frame the pacing waits. With audio (plan 24), each frame's samples go through Frontends::AudioPacing into a
-      # raylib audio stream (Frontends::RaylibAudioStream), and the audio paces the window; while paused it queues
-      # silence, and after a save state is loaded it drops what it queued. Without audio, or when no audio device opens,
+      # raylib audio stream (Frontends::RaylibAudioStream), and the audio paces the window; a frame presented with no
+      # audio of its own (paused, in a menu) gets silence (plan 41, decision 9), and after a save state is loaded it
+      # drops what it queued. The stream plays at the window's Frontends::Volume, which the volume hotkeys step, with a
+      # notice, and the settings screen sets; the settings screen also resizes the window to another
+      # Frontends::Viewport, no larger than the monitor fits (plan 41). Without audio, or when no audio device opens,
       # the timer paces it (Frontends::FramePacing). A pacing given replaces either, the audio still being fed (the
       # benchmark's tone runs unpaced). The gem's module is `::Raylib`; this class is `Frontends::Raylib`.
       class Raylib < Base
         TITLE = 'ruby-nes'
         # Signed 16-bit mono samples at the core's rate, 48 kHz (plan 24, decision 1).
         SAMPLE_RATE = Audio::SAMPLE_RATE
-        # The NTSC frame rate, rounded: 60.0988 (https://www.nesdev.org/wiki/Cycle_reference_chart).
-        FRAMES_PER_SECOND = 60
-        # A frame of audio, 800 samples. A raylib audio stream is two sub-buffers of this many samples, refilled only
-        # once played. Frontends::AudioDeviceLatency's latency is chosen to fit in one: revisit it if this changes.
-        SAMPLES_PER_FRAME = SAMPLE_RATE / FRAMES_PER_SECOND
         # The overlay's text, at the top left corner of the window, and the message's, at the bottom left, in screen
         # pixels.
         OVERLAY_MARGIN = 8
@@ -78,7 +77,9 @@ module Ruby
         GAMEPAD_BUTTON_NAMES = GAMEPAD_BUTTON_CODES.invert.freeze
         # The pad's way into the menus: L and R held together (plan 38, decision 3).
         MENU_BUTTONS = GAMEPAD_BUTTON_CODES.values_at('left_trigger_1', 'right_trigger_1').freeze
-        DEFAULT_VIEWPORT = Viewport.new(scale: 3, pixel_aspect: 1, crop_overscan: false)
+        # The largest scale offered when raylib does not know the monitor's size (it says 0): a window of 1024 × 960,
+        # which a 1080-line monitor fits (plan 41, decision 12).
+        UNKNOWN_MONITOR_SCALE = 4
 
         # Attaches the raylib library shipped inside the gem's platform build, once per process. raylib-bindings only
         # warns when the library cannot be loaded, so a missing file is a LoadError here, before any call.
@@ -105,7 +106,8 @@ module Ruby
           keys: Config::DEFAULTS,
           gamepad_buttons: Config::GAMEPAD_DEFAULTS,
           gamepad_mappings: nil,
-          viewport: DEFAULT_VIEWPORT,
+          viewport: Viewport::DEFAULT,
+          volume: Volume::FULL,
           jit_name: 'none',
           audio: true,
           pacing: nil,
@@ -118,12 +120,12 @@ module Ruby
           @quitting = false
           @jit_name = jit_name
           @notice = Notice.new
-          @notice_top = viewport.height - OVERLAY_MARGIN - OVERLAY_FONT_SIZE
           open_window(viewport, hidden)
           ::Raylib.SetGamepadMappings(gamepad_mappings) if gamepad_mappings
           @picture = RaylibPicture.new
           place_picture(viewport)
           open_audio if audio
+          self.volume = volume
           @pacing = pacing || @audio_pacing || FramePacing.new
           # Measured from here, so the first rate shown leaves out the time the window and the audio took to open.
           @frame_rate = FrameRate.new
@@ -158,6 +160,38 @@ module Ruby
             gamepad: Gamepad.new(Controls.new(gamepad_bindings.controller))
           )
           @hotkeys.rebind(key_bindings.hotkeys, gamepad_buttons: gamepad_bindings.hotkeys)
+        end
+
+        # The Frontends::Volume the window plays at (plan 41).
+        attr_reader :volume
+
+        # Plays at `volume` from now on (Frontends::Volume), with no notice: the settings screen shows it.
+        def volume=(volume)
+          @volume = volume
+          @audio_stream&.volume = volume.gain
+        end
+
+        # The Frontends::Viewport the window shows (plan 41).
+        attr_reader :viewport
+
+        # Resizes the window to `viewport`, centred on its monitor (a window resized keeps its top left corner, so it
+        # would grow off the screen), and draws the picture into it from the next frame on.
+        def viewport=(viewport)
+          ::Raylib.SetWindowSize(viewport.width, viewport.height)
+          centre_window(viewport)
+          place_picture(viewport)
+        end
+
+        # The largest scale at which a window of `viewport`'s pixel aspect and crop fits the current monitor (plan 41,
+        # decision 12); when raylib does not know the monitor's size (it says 0), UNKNOWN_MONITOR_SCALE, or the
+        # viewport's own when larger, so the scale can still be turned up and the window never shrinks by itself.
+        def largest_scale(viewport)
+          monitor = ::Raylib.GetCurrentMonitor
+          width = ::Raylib.GetMonitorWidth(monitor)
+          height = ::Raylib.GetMonitorHeight(monitor)
+          return [viewport.scale, UNKNOWN_MONITOR_SCALE].max unless width.positive? && height.positive?
+
+          viewport.largest_scale(width:, height:)
         end
 
         # Shows `message` over the picture for Notice::FRAMES_SHOWN frames.
@@ -196,9 +230,9 @@ module Ruby
         # are kept from the game until let go.
         def resume = start_over
 
-        # Draws the frame (and the overlay), reads the keys pressed, the buttons tapped, the hotkeys and the menu's buttons
-        # meanwhile (raylib polls its input events as the drawing ends), counts the frame, queues a frame of silence while
-        # paused and waits for the pacing.
+        # Draws the frame (and the overlay), reads the keys pressed, the buttons tapped, the hotkeys and the menu's
+        # buttons meanwhile (raylib polls its input events as the drawing ends), counts the frame, steps the volume a
+        # hotkey asked for, gives a frame with no audio of its own a frame of silence and waits for the pacing.
         def present(frame_buffer)
           ::Raylib.BeginDrawing
           @picture.draw(frame_buffer, @source, @destination)
@@ -208,13 +242,9 @@ module Ruby
           read_presses
           @frame_rate.tick
           @notice.tick
-          @audio_pacing.queue_silence if @audio_pacing && paused?
+          step_volume
+          @audio_pacing&.close_frame
           @pacing.wait
-        end
-
-        # Queues a frame of silence for the audio pacing, for the ROM browser's list (plan 37); ignored without audio.
-        def queue_silence
-          @audio_pacing&.queue_silence
         end
 
         # Queues the frame's samples for the audio pacing to submit; ignored without audio.
@@ -263,14 +293,36 @@ module Ruby
           ::Raylib.SetExitKey(::Raylib::KEY_NULL)
         end
 
-        # The part of the frame drawn, and where: the whole window.
+        # The part of the frame drawn, and where: the whole window, the notice at its bottom left.
         def place_picture(viewport)
+          @viewport = viewport
           source = viewport.source
           @source = ::Raylib::Rectangle.create(source.x, source.y, source.width, source.height)
           @destination = ::Raylib::Rectangle.create(0, 0, viewport.width, viewport.height)
+          @notice_top = viewport.height - OVERLAY_MARGIN - OVERLAY_FONT_SIZE
         end
 
-        # Without a usable output device the window runs silent, paced by the timer.
+        # The window centred on its monitor, its top or left edge on the monitor's when it is taller or wider.
+        def centre_window(viewport)
+          monitor = ::Raylib.GetCurrentMonitor
+          origin = ::Raylib.GetMonitorPosition(monitor)
+          left = origin.x.to_i + [(::Raylib.GetMonitorWidth(monitor) - viewport.width) / 2, 0].max
+          top = origin.y.to_i + [(::Raylib.GetMonitorHeight(monitor) - viewport.height) / 2, 0].max
+          ::Raylib.SetWindowPosition(left, top)
+        end
+
+        # The volume after the volume hotkey pressed during the frame, if any, said in a notice (plan 41, decision 3).
+        def step_volume
+          action = @hotkeys.volume_action
+          return unless action
+
+          self.volume = @volume.after(action)
+          notify(@volume.to_s)
+        end
+
+        # Without a usable output device the window runs silent, paced by the timer. A raylib audio stream is two
+        # sub-buffers of a frame of audio each (Base::SAMPLES_PER_FRAME), refilled only once played;
+        # Frontends::AudioDeviceLatency's latency is chosen to fit in one: revisit it if the frame changes.
         def open_audio
           stream = RaylibAudioStream.new(sample_rate: SAMPLE_RATE, chunk_size: SAMPLES_PER_FRAME)
           return stream.close unless stream.ready?

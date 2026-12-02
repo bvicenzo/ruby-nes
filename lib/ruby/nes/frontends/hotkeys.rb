@@ -1,21 +1,26 @@
 # frozen_string_literal: true
 
+require_relative 'volume'
+
 module Ruby
   module Nes
     module Frontends
       # The keys that drive the emulator rather than the controller (plan 18, decision 6), and the first gamepad's
-      # buttons bound to them (plan 40, decision 3). Built from bindings, a graphics library's key or gamepad button code
-      # to an action of ACTIONS; several inputs may share an action, and the controls screen binds them anew while the
-      # window runs (`rebind`, plan 40). Told once per frame which bound keys were pressed during it and which gamepad
-      # buttons were tapped (Frontends::ButtonTaps, decision 5): pause and the frame rate overlay toggle on each frame one
-      # of their inputs is pressed, reset, the menu (plan 38, decision 2) and a save state action (plan 35, decision 3)
-      # are asked for during that frame only, quit stays asked. Frontends::Driver reads `paused?`, `reset_requested?`,
-      # `menu_requested?` and `state_action` through the frontend (plan 18, decision 5). Off the hot path: once per
-      # frame.
+      # buttons bound to them (plan 40, decision 3). Built from bindings, a graphics library's key or gamepad button
+      # code to an action of ACTIONS; several inputs may share an action, and the controls screen binds them anew while
+      # the window runs (`rebind`, plan 40). Told once per frame which bound keys were pressed during it and which
+      # gamepad buttons were tapped (Frontends::ButtonTaps, decision 5): pause and the frame rate overlay toggle on each
+      # frame one of their inputs is pressed, reset, the menu (plan 38, decision 2), a save state action (plan 35,
+      # decision 3) and a volume action (plan 41) are asked for during that frame only, quit stays asked.
+      # Frontends::Driver reads `paused?`, `reset_requested?`, `menu_requested?` and `state_action` through the frontend
+      # (plan 18, decision 5); the window does the volume action itself. Off the hot path: once per frame.
       class Hotkeys
         # Saves::StateSlots::ACTIONS, in the order that picks one when several keys are pressed together.
         STATE_ACTIONS = %i[save_state load_state previous_slot next_slot].freeze
-        ACTIONS = [:pause, :reset, :quit, :menu, :frame_rate, *STATE_ACTIONS].freeze
+        # Frontends::Volume::ACTIONS, in the order that picks one when several keys are pressed together: the quieter
+        # first (plan 41, decision 3).
+        VOLUME_ACTIONS = Volume::ACTIONS.keys.freeze
+        ACTIONS = [:pause, :reset, :quit, :menu, :frame_rate, *STATE_ACTIONS, *VOLUME_ACTIONS].freeze
 
         # `bindings` map key codes to actions, `gamepad_buttons` the first gamepad's button codes; raises ArgumentError
         # when one names something that is not an action.
@@ -42,6 +47,7 @@ module Ruby
           @reset_requested = false
           @menu_requested = false
           @state_action = nil
+          @volume_action = nil
         end
 
         def quit? = @quit
@@ -59,6 +65,9 @@ module Ruby
         # The save state action asked for during the last poll, or nil.
         attr_reader :state_action
 
+        # The volume action asked for during the last poll, or nil (plan 41); the window does it itself.
+        attr_reader :volume_action
+
         # The actions of the frame just presented: `{ |key_code| pressed? }`, asked about bound keys only, and `taps`,
         # the codes of the gamepad buttons tapped during it.
         def poll(taps: [])
@@ -70,6 +79,7 @@ module Ruby
           @menu_requested = pressed.include?(:menu)
           @frame_rate_shown = !@frame_rate_shown if pressed.include?(:frame_rate)
           @state_action = STATE_ACTIONS.find { pressed.include?(it) }
+          @volume_action = VOLUME_ACTIONS.find { pressed.include?(it) }
         end
       end
     end

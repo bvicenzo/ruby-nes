@@ -6,7 +6,11 @@ module Ruby
       # The part of the frame a window shows, and the window's size (plan 18, decision 4): the frame scaled by an
       # integer, its pixels square or stretched to "the pixel aspect ratio on a 4:3 TV", "exactly 8:7", and, with the
       # overscan cropped, only "lines 8 to 231", as "Emulators and LCD HDTVs tend to use"
-      # (https://www.nesdev.org/wiki/Overscan). Off the hot path: built once.
+      # (https://www.nesdev.org/wiki/Overscan). `pixel_aspect` is a pixel's width over its height (1, or
+      # Rational(8, 7)). The settings screen changes it while the window runs (plan 41), never offering a scale the
+      # monitor does not fit. Off the hot path: built when the window opens or the player changes it.
+      Viewport = Data.define(:scale, :pixel_aspect, :crop_overscan)
+
       class Viewport
         # A rectangle of the frame, in pixels from its top left corner.
         Rectangle = Data.define(:x, :y, :width, :height)
@@ -16,23 +20,35 @@ module Ruby
         CROPPED_FRAME = Rectangle.new(
           x: 0, y: OVERSCAN_LINES, width: Ppu::Picture::WIDTH, height: Ppu::Picture::HEIGHT - (2 * OVERSCAN_LINES)
         )
+        # The pixel aspects by the names the command line and the config file give them: square, or "exactly 8:7".
+        PIXEL_ASPECTS = { 'square' => 1, '8:7' => Rational(8, 7) }.freeze
+        MINIMUM_SCALE = 1
 
         # The part of the frame shown.
-        attr_reader :source
-
-        # `pixel_aspect` is a pixel's width over its height (1, or Rational(8, 7)).
-        def initialize(scale:, pixel_aspect:, crop_overscan:)
-          @scale = scale
-          @pixel_aspect = pixel_aspect
-          @source = crop_overscan ? CROPPED_FRAME : WHOLE_FRAME
-        end
+        def source = crop_overscan ? CROPPED_FRAME : WHOLE_FRAME
 
         # The window's width, in screen pixels.
-        def width = (@source.width * @scale * @pixel_aspect).round
+        def width = (source.width * scale * pixel_aspect).round
 
         # The window's height, in screen pixels.
-        def height = @source.height * @scale
+        def height = source.height * scale
+
+        # The largest scale whose window, of this pixel aspect and crop, is no wider than `width` and no taller than
+        # `height` (a monitor's size, in screen pixels); MINIMUM_SCALE when not even that one fits.
+        def largest_scale(width:, height:)
+          scale = [height / source.height, MINIMUM_SCALE].max
+          scale -= 1 while scale > MINIMUM_SCALE && with(scale:).width > width
+          scale
+        end
+
+        # The viewport at its scale, or at `largest_scale` (what fits the monitor) when its own is larger.
+        def fitted(largest_scale) = with(scale: [scale, largest_scale].min)
       end
+
+      # The window's viewport when neither the config file nor the command line sets one.
+      Viewport::DEFAULT = Viewport.new(
+        scale: 3, pixel_aspect: Viewport::PIXEL_ASPECTS.fetch('square'), crop_overscan: false
+      )
     end
   end
 end

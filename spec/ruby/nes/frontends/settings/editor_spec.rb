@@ -242,29 +242,57 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
           it 'names the buttons by their place on a SNES pad, the menu on L+R', :aggregate_failures do
             rows = ScreenText.rows(editor.picture)
 
+            expect(rows[3]).to eq('       KEYBOARD  [GAMEPAD]      ')
             expect(rows[5]).to eq(' ▶A             A, X            ')
             expect(rows[15]).to eq('  MENU          L+R             ')
           end
         end
 
         context "and the page is the keyboard's" do
-          it 'shows every action with its keys, the menu grey, DEFAULTS last and the hints', :aggregate_failures do
-            frame = editor.picture
-            rows = ScreenText.rows(frame)
+          context 'and the focus is on the first entry' do
+            it 'shows the title, the tabs, the first actions, the menu grey and the hints', :aggregate_failures do
+              frame = editor.picture
+              rows = ScreenText.rows(frame)
 
-            expect(rows[5..7]).to eq(
-              [
-                ' ▶A             X               ',
-                '  B             Z               ',
-                '  SELECT        RIGHT SHIFT     '
-              ]
-            )
-            expect(rows[15]).to eq('  MENU          ESCAPE          ')
-            expect(ScreenText.colours(frame, row: 15)).to eq([0x10])
-            expect(rows[21..22]).to eq(['  NEXT SLOT     F8              ', '  DEFAULTS                      '])
-            expect(rows[24..27]).to eq(
-              [' ' * 32, ' ' * 32, '    A CHANGE  SELECT DEFAULT    ', '    LEFT RIGHT PAGE  B BACK     ']
-            )
+              expect(rows[1..3]).to eq(
+                ['            CONTROLS            ', ' ' * 32, '      [KEYBOARD]  GAMEPAD       ']
+              )
+              expect(rows[5..7]).to eq(
+                [
+                  ' ▶A             X               ',
+                  '  B             Z               ',
+                  '  SELECT        RIGHT SHIFT     '
+                ]
+              )
+              expect(rows[15]).to eq('  MENU          ESCAPE          ')
+              expect(ScreenText.colours(frame, row: 15)).to eq([0x10])
+              expect(rows[21..22]).to eq(['  NEXT SLOT     F8              ', '  VOLUME DOWN   MINUS           '])
+              expect(rows[24..27]).to eq(
+                [' ' * 32, ' ' * 32, '    A CHANGE  SELECT DEFAULT    ', '    LEFT RIGHT PAGE  B BACK     ']
+              )
+            end
+          end
+
+          context 'and the focus moved to DEFAULTS' do
+            before do
+              (Ruby::Nes::Frontends::Settings::Menu::ENTRIES.size - 1).times do
+                editor.tick(buttons.fetch(:down), keys_pressed: [], buttons_tapped: [])
+              end
+            end
+
+            it 'shows the last entries, DEFAULTS in focus on the last entry row', :aggregate_failures do
+              rows = ScreenText.rows(editor.picture)
+
+              expect(rows[5]).to eq('  START         ENTER           ')
+              expect(rows[19..22]).to eq(
+                [
+                  '  VOLUME DOWN   MINUS           ',
+                  '  VOLUME UP     EQUAL           ',
+                  '  MUTE          M               ',
+                  ' ▶DEFAULTS                      '
+                ]
+              )
+            end
           end
         end
       end

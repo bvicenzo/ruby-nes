@@ -21,15 +21,18 @@ module Ruby
           attr_reader :entries
 
           # `entries` are what the menu offers, at least one, any object; those in `unavailable` cannot be chosen. The
-          # one at index `focus` starts in focus.
-          def initialize(entries:, unavailable: [], focus: 0)
+          # one at index `focus` starts in focus. The screen shows `rows` of them at a time, all by default.
+          def initialize(entries:, unavailable: [], focus: 0, rows: entries.size)
             @entries = entries
             @unavailable = unavailable
-            @cursor = Cursor.new(size: entries.size, rows: entries.size).tap { it.move(focus) }
+            @cursor = Cursor.new(size: entries.size, rows:).tap { it.move(focus) }
           end
 
           # The index of the entry in focus.
           def focus = @cursor.focus
+
+          # The indexes of the entries shown, scrolled only as far as needed to keep the focus in sight (plan 41).
+          def visible = @cursor.visible
 
           def available?(entry) = !@unavailable.include?(entry)
 

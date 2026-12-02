@@ -42,6 +42,25 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         frontend&.close
       end
     end
+
+    # The audio stream is a stand-in: the window's specs need no audio device.
+    context 'when a volume is given' do
+      let(:stream) do
+        instance_double(
+          Ruby::Nes::Frontends::RaylibAudioStream, ready?: true, room?: true, submit: nil, 'volume=': nil, close: nil
+        )
+      end
+
+      before { allow(Ruby::Nes::Frontends::RaylibAudioStream).to receive(:new).and_return(stream) }
+
+      it "sets the stream's gain to it" do
+        frontend = Ruby::Nes::Frontends::Raylib.new(hidden: true, volume: Ruby::Nes::Frontends::Volume.new(level: 5))
+
+        expect(stream).to have_received(:volume=).with(0.25)
+      ensure
+        frontend&.close
+      end
+    end
   end
 
   describe '#running?' do
@@ -112,14 +131,129 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
   end
 
   describe '#present' do
-    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+    let(:frame_buffer) { Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x16) }
 
-    after { frontend.close }
+    context 'when no key is pressed' do
+      subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
 
-    it 'draws a frame' do
-      frame_buffer = Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x16)
+      after { frontend.close }
 
-      expect { frontend.present(frame_buffer) }.not_to raise_error
+      it 'draws a frame' do
+        expect { frontend.present(frame_buffer) }.not_to raise_error
+      end
+    end
+
+    # The audio stream is a stand-in: the window's specs need no audio device.
+    context 'when the frame queued no audio' do
+      subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+
+      let(:stream) do
+        instance_double(
+          Ruby::Nes::Frontends::RaylibAudioStream, ready?: true, room?: true, submit: nil, 'volume=': nil, close: nil
+        )
+      end
+
+      before { allow(Ruby::Nes::Frontends::RaylibAudioStream).to receive(:new).and_return(stream) }
+
+      after { frontend.close }
+
+      it 'gives the stream a frame of silence' do
+        frontend.present(frame_buffer)
+
+        expect(stream).to have_received(:submit).with(Array.new(Ruby::Nes::Frontends::Base::SAMPLES_PER_FRAME, 0))
+      end
+    end
+
+    context 'when the frame queued its samples' do
+      subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+
+      let(:stream) do
+        instance_double(
+          Ruby::Nes::Frontends::RaylibAudioStream, ready?: true, room?: true, submit: nil, 'volume=': nil, close: nil
+        )
+      end
+      let(:samples) { Array.new(Ruby::Nes::Frontends::Base::SAMPLES_PER_FRAME, 1000) }
+
+      before { allow(Ruby::Nes::Frontends::RaylibAudioStream).to receive(:new).and_return(stream) }
+
+      after { frontend.close }
+
+      it 'gives the stream those samples alone', :aggregate_failures do
+        frontend.queue_audio(samples)
+        frontend.present(frame_buffer)
+
+        expect(stream).to have_received(:submit).with(samples).once
+        expect(stream).not_to have_received(:submit).with(Array.new(Ruby::Nes::Frontends::Base::SAMPLES_PER_FRAME, 0))
+      end
+    end
+
+    context 'when a volume key is pressed during the frame' do
+      let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7) }
+
+      after { frontend.close }
+
+      context 'and the audio is off' do
+        subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, volume:, audio: false) }
+
+        before do
+          frontend
+          allow(Raylib).to receive(:IsKeyPressed) { |key_code| key_code == Raylib::KEY_MINUS }
+          frontend.present(frame_buffer)
+        end
+
+        it 'still steps the volume' do
+          expect(frontend.volume).to eq(Ruby::Nes::Frontends::Volume.new(level: 6))
+        end
+      end
+
+      context 'and the audio is on' do
+        subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, volume:, audio: true) }
+
+        let(:stream) do
+          instance_double(
+            Ruby::Nes::Frontends::RaylibAudioStream, ready?: true, room?: true, submit: nil, 'volume=': nil, close: nil
+          )
+        end
+
+        before do
+          allow(Ruby::Nes::Frontends::RaylibAudioStream).to receive(:new).and_return(stream)
+          frontend
+          allow(Raylib).to receive(:DrawText)
+          allow(Raylib).to receive(:IsKeyPressed) { |key_code| key_code == Raylib::KEY_MINUS }
+          frontend.present(frame_buffer)
+          allow(Raylib).to receive(:IsKeyPressed).and_return(false)
+          frontend.present(frame_buffer)
+        end
+
+        it 'steps the volume, sets the stream to it and says so', :aggregate_failures do
+          expect(frontend.volume).to eq(Ruby::Nes::Frontends::Volume.new(level: 6))
+          expect(stream).to have_received(:volume=).with(be_within(1e-9).of(0.36))
+          expect(Raylib).to have_received(:DrawText).with('Volume 60%', any_args)
+        end
+      end
+
+      context 'and the frames after it are presented' do
+        subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, volume:, audio: false, pacing:) }
+
+        let(:pacing) { instance_double(Ruby::Nes::Frontends::FramePacing, wait: nil) }
+
+        before do
+          frontend
+          allow(Raylib).to receive(:DrawText)
+          allow(Raylib).to receive(:IsKeyPressed) { |key_code| key_code == Raylib::KEY_MINUS }
+          frontend.present(frame_buffer)
+          allow(Raylib).to receive(:IsKeyPressed).and_return(false)
+          (Ruby::Nes::Frontends::Notice::FRAMES_SHOWN + 1).times { frontend.present(frame_buffer) }
+        end
+
+        it 'says so over as many of them as any notice' do
+          expect(Raylib)
+            .to have_received(:DrawText)
+            .with('Volume 60%', any_args)
+            .exactly(Ruby::Nes::Frontends::Notice::FRAMES_SHOWN)
+            .times
+        end
+      end
     end
   end
 
@@ -299,16 +433,6 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
     end
   end
 
-  describe '#queue_silence' do
-    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
-
-    after { frontend.close }
-
-    it 'takes the order to queue a frame of silence' do
-      expect { frontend.queue_silence }.not_to raise_error
-    end
-  end
-
   describe '#keys_pressed' do
     subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
 
@@ -403,6 +527,115 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         2.times { frontend.present(Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x0F)) }
 
         expect(frontend).to be_paused
+      end
+    end
+  end
+
+  describe '#volume=' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+
+    # The audio stream is a stand-in: the window's specs need no audio device.
+    let(:stream) do
+      instance_double(
+        Ruby::Nes::Frontends::RaylibAudioStream, ready?: true, room?: true, submit: nil, 'volume=': nil, close: nil
+      )
+    end
+
+    before { allow(Ruby::Nes::Frontends::RaylibAudioStream).to receive(:new).and_return(stream) }
+
+    after { frontend.close }
+
+    it "sets the stream's gain to the volume's", :aggregate_failures do
+      frontend.volume = Ruby::Nes::Frontends::Volume.new(level: 5)
+
+      expect(stream).to have_received(:volume=).with(0.25)
+      expect(frontend.volume).to eq(Ruby::Nes::Frontends::Volume.new(level: 5))
+    end
+  end
+
+  describe '#viewport=' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+
+    # The second of two 1920 × 1080 monitors, side by side.
+    before do
+      frontend
+      allow(Raylib).to receive(:SetWindowSize).and_call_original
+      allow(Raylib).to receive(:SetWindowPosition)
+      allow(Raylib).to receive_messages(
+        GetCurrentMonitor: 1,
+        GetMonitorPosition: Raylib::Vector2.create(1920, 0),
+        GetMonitorWidth: 1920,
+        GetMonitorHeight: 1080
+      )
+    end
+
+    after { frontend.close }
+
+    context 'when the window is taller than its monitor' do
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 5, pixel_aspect: 1, crop_overscan: false) }
+
+      it "places its top on the monitor's, centred across it" do
+        frontend.viewport = viewport
+
+        expect(Raylib).to have_received(:SetWindowPosition).with(2240, 0)
+      end
+    end
+
+    context 'when the window fits its monitor' do
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: 1, crop_overscan: true) }
+
+      it 'resizes the window to it, centred on the monitor', :aggregate_failures do
+        frontend.viewport = viewport
+
+        expect(Raylib).to have_received(:SetWindowSize).with(512, 448).ordered
+        expect(Raylib).to have_received(:SetWindowPosition).with(1920 + 704, 316).ordered
+        expect(frontend.viewport).to eq(viewport)
+      end
+
+      it 'draws the notice above its new bottom' do
+        allow(Raylib).to receive(:DrawText)
+        frontend.viewport = viewport
+        frontend.notify('Settings saved')
+        frontend.present(Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x16))
+
+        expect(Raylib).to have_received(:DrawText).with('Settings saved', anything, 448 - 8 - 20, any_args)
+      end
+    end
+  end
+
+  describe '#largest_scale' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true) }
+
+    after { frontend.close }
+
+    context "when raylib does not know the monitor's size" do
+      before do
+        frontend
+        allow(Raylib).to receive_messages(GetCurrentMonitor: 0, GetMonitorWidth: 0, GetMonitorHeight: 0)
+      end
+
+      context "and the viewport's own scale is at most the scale for an unknown monitor" do
+        it 'is the scale for an unknown monitor' do
+          expect(frontend.largest_scale(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 2)))
+            .to eq(Ruby::Nes::Frontends::Raylib::UNKNOWN_MONITOR_SCALE)
+        end
+      end
+
+      context "and the viewport's own scale is larger" do
+        it "is the viewport's own scale" do
+          expect(frontend.largest_scale(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 7))).to eq(7)
+        end
+      end
+    end
+
+    context "when raylib knows the monitor's size" do
+      before do
+        frontend
+        allow(Raylib).to receive_messages(GetCurrentMonitor: 0, GetMonitorWidth: 1920, GetMonitorHeight: 1080)
+      end
+
+      it 'is the largest scale whose window fits the monitor' do
+        expect(frontend.largest_scale(Ruby::Nes::Frontends::Viewport::DEFAULT)).to eq(4)
       end
     end
   end

@@ -20,13 +20,15 @@ RSpec.describe Ruby::Nes::Frontends::Config do
     end
 
     context 'when the text is empty' do
-      it 'keeps every default key and gamepad button, without gamepad mappings or a ROMs folder', :aggregate_failures do
+      it 'keeps every default, without gamepad mappings or a ROMs folder', :aggregate_failures do
         config = described_class.parse('')
 
         expect(config.keys).to eq(described_class::DEFAULTS)
         expect(config.gamepad_buttons).to eq(described_class::GAMEPAD_DEFAULTS)
         expect(config.gamepad_mappings).to be_nil
         expect(config.roms_directory).to be_nil
+        expect(config.volume).to eq(Ruby::Nes::Frontends::Volume::FULL)
+        expect(config.viewport).to eq(Ruby::Nes::Frontends::Viewport::DEFAULT)
       end
     end
 
@@ -40,14 +42,30 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
     context 'when the text is a mapping' do
       context 'but it has a section it does not know' do
-        let(:text) { "keys:\n  a: x\nvideo:\n  scale: 2\n" }
+        let(:text) { "keys:\n  a: x\ncheats:\n  lives: 9\n" }
 
         it 'raises InvalidConfig naming it' do
-          expect { described_class.parse(text) }.to raise_error(described_class::InvalidConfig, /video/)
+          expect { described_class.parse(text) }.to raise_error(described_class::InvalidConfig, /cheats/)
         end
       end
 
       context 'and every section is known' do
+        context 'but its audio section is invalid' do
+          let(:text) { "audio:\n  volume: 75\n" }
+
+          it 'raises InvalidConfig' do
+            expect { described_class.parse(text) }.to raise_error(described_class::InvalidConfig, /audio: volume/)
+          end
+        end
+
+        context 'but its video section is invalid' do
+          let(:text) { "video:\n  scale: 0\n" }
+
+          it 'raises InvalidConfig' do
+            expect { described_class.parse(text) }.to raise_error(described_class::InvalidConfig, /video: scale/)
+          end
+        end
+
         context 'but its gamepad mappings are not text' do
           let(:text) { "gamepad_mappings:\n  - 0300\n" }
 
@@ -116,6 +134,23 @@ RSpec.describe Ruby::Nes::Frontends::Config do
               expect(described_class.parse(text).roms_directory).to eq('~/games/nes')
             end
           end
+
+          context 'and it has an audio section' do
+            let(:text) { "audio:\n  volume: 40\n" }
+
+            it 'keeps its volume' do
+              expect(described_class.parse(text).volume).to eq(Ruby::Nes::Frontends::Volume.new(level: 4))
+            end
+          end
+
+          context 'and it has a video section' do
+            let(:text) { "video:\n  scale: 2\n  crop_overscan: true\n" }
+
+            it 'keeps its viewport' do
+              expect(described_class.parse(text).viewport)
+                .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: 1, crop_overscan: true))
+            end
+          end
         end
       end
     end
@@ -159,13 +194,17 @@ RSpec.describe Ruby::Nes::Frontends::Config do
   end
 
   describe '#text' do
-    subject(:config) { described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:) }
+    subject(:config) do
+      described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:, volume:, viewport:)
+    end
 
     context 'when nothing differs from the defaults and no text section is given' do
       let(:keys) { described_class::DEFAULTS }
       let(:gamepad_buttons) { described_class::GAMEPAD_DEFAULTS }
       let(:gamepad_mappings) { nil }
       let(:roms_directory) { nil }
+      let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
       it 'is the header alone' do
         expect(config.text).to eq(described_class::HEADER)
@@ -179,6 +218,8 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
       context 'but some have nothing' do
         let(:keys) { described_class::DEFAULTS.merge(pause: ['space']) }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
         it 'leaves them out' do
           expect(YAML.safe_load(config.text)).to eq({ 'keys' => { 'pause' => 'space' } })
@@ -187,6 +228,8 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
       context 'and an action holds one input' do
         let(:keys) { described_class::DEFAULTS.merge(quit: ['q']) }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
         it 'writes its name' do
           expect(config.text).to end_with("keys:\n  quit: q\n")
@@ -195,6 +238,8 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
       context 'and an action holds several inputs' do
         let(:keys) { described_class::DEFAULTS.merge(b: %w[z left_control]) }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
         it 'writes them as a list' do
           expect(YAML.safe_load(config.text).dig('keys', 'b')).to eq(%w[z left_control])
@@ -203,9 +248,33 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
       context 'and an action holds none' do
         let(:keys) { described_class::DEFAULTS.merge(reset: []) }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
         it 'writes an empty list' do
           expect(YAML.safe_load(config.text).dig('keys', 'reset')).to eq([])
+        end
+      end
+
+      context 'and the volume differs' do
+        let(:keys) { described_class::DEFAULTS }
+        let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 4) }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+
+        it 'writes an audio section' do
+          expect(config.text).to end_with("audio:\n  volume: 40\n")
+        end
+      end
+
+      context 'and the viewport differs' do
+        let(:keys) { described_class::DEFAULTS }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) do
+          Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: false)
+        end
+
+        it 'writes a video section' do
+          expect(config.text).to end_with("video:\n  scale: 2\n  aspect: '8:7'\n")
         end
       end
     end
@@ -218,6 +287,8 @@ RSpec.describe Ruby::Nes::Frontends::Config do
           "030000005e0400008e02000010010000,Other pad,a:b0,b:b1,platform:Linux,\n"
       end
       let(:roms_directory) { '~/games/nes' }
+      let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 3) }
+      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 5, pixel_aspect: Rational(8, 7), crop_overscan: true) }
 
       it 'starts with the header' do
         expect(config.text).to start_with(described_class::HEADER)
@@ -230,6 +301,8 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         expect(read_back.gamepad_buttons).to eq(gamepad_buttons)
         expect(read_back.gamepad_mappings).to eq(gamepad_mappings)
         expect(read_back.roms_directory).to eq(roms_directory)
+        expect(read_back.volume).to eq(volume)
+        expect(read_back.viewport).to eq(viewport)
       end
     end
   end

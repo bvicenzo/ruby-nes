@@ -34,11 +34,18 @@ module Ruby
             load_state: 'LOAD STATE',
             previous_slot: 'PREVIOUS SLOT',
             next_slot: 'NEXT SLOT',
+            volume_down: 'VOLUME DOWN',
+            volume_up: 'VOLUME UP',
+            mute: 'MUTE',
             defaults: 'DEFAULTS'
           }.freeze
-          # The inputs a page shows before the bindings', fixed in the window: L + R open the menus (plan 38, decision 3).
+          # The inputs a page shows before the bindings', fixed in the window: L + R open the menus (plan 38, decision
+          # 3).
           FIXED_INPUTS = { keys: {}, gamepad: { menu: 'L+R' } }.freeze
           INPUT_KINDS = { keys: 'KEY', gamepad: 'BUTTON' }.freeze
+          TITLE = 'CONTROLS'
+          # The pages' tabs, of the same width on either page, so they stay in place as the page turns.
+          TABS = { keys: '[KEYBOARD]  GAMEPAD ', gamepad: ' KEYBOARD  [GAMEPAD]' }.freeze
           HINTS = ['A CHANGE  SELECT DEFAULT', 'LEFT RIGHT PAGE  B BACK'].freeze
           CANCEL_LABEL = 'CANCEL: '
           # The action whose inputs cancel a capture (CommandLine::Controls).
@@ -75,9 +82,12 @@ module Ruby
           # The screen (docs/architecture.md, Frame buffer contract).
           def picture
             device = @menu.device
-            rows = Menu::ENTRIES.map { row(device, it) }
+            choices = @menu.choices
+            visible = choices.visible
+            rows = Menu::ENTRIES[visible].map { row(device, it) }
             messages, hints = @capture ? capture_texts(device) : [@messages, HINTS]
-            @screen.draw(device:, rows:, focus: @menu.choices.focus, messages:, hints:)
+            focus = choices.focus - visible.first
+            @screen.draw(title: TITLE, tabs: TABS.fetch(device), rows:, focus:, messages:, hints:)
           end
 
           private
@@ -121,9 +131,9 @@ module Ruby
 
           def row(device, entry)
             names = entry == :defaults ? [] : @bindings.inputs(device).fetch(entry)
-            text = [FIXED_INPUTS.fetch(device)[entry], InputNames.text(device, names, width: Screen::INPUTS_WIDTH)]
-            inputs = text.compact.reject(&:empty?).join(InputNames::SEPARATOR)[0, Screen::INPUTS_WIDTH]
-            Screen::Row.new(label: LABELS.fetch(entry), inputs:, available: !Menu::FIXED.include?(entry))
+            text = [FIXED_INPUTS.fetch(device)[entry], InputNames.text(device, names, width: Screen::VALUE_WIDTH)]
+            value = text.compact.reject(&:empty?).join(InputNames::SEPARATOR)[0, Screen::VALUE_WIDTH]
+            Screen::Row.new(label: LABELS.fetch(entry), value:, available: !Menu::FIXED.include?(entry))
           end
 
           def capture_texts(device)

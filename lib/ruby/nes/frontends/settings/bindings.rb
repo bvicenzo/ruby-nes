@@ -48,13 +48,11 @@ module Ruby
             @inputs[device] = DEFAULTS.fetch(device).transform_values(&:dup)
           end
 
-          # The config file's to write: these bindings, with the gamepad mappings and the ROMs folder it started from.
+          # The config file's to write: these bindings, with the other settings of the config it started from.
           def config
-            Config.new(
-              keys: inputs(:keys).transform_values(&:dup),
-              gamepad_buttons: inputs(:gamepad).transform_values(&:dup),
-              gamepad_mappings: @config.gamepad_mappings,
-              roms_directory: @config.roms_directory
+            @config.with(
+              keys: inputs(:keys).transform_values(&:dup).freeze,
+              gamepad_buttons: inputs(:gamepad).transform_values(&:dup).freeze
             )
           end
         end

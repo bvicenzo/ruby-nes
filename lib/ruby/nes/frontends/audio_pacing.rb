@@ -26,20 +26,27 @@ module Ruby
           @chunk_size = chunk_size
           @sleeper = sleeper
           @pending = []
+          @queued = false
         end
 
         def queue(samples)
+          @queued = true
           @pending.concat(samples)
           excess = @pending.size - (MAXIMUM_CHUNKS * @chunk_size)
           @pending.shift(excess) if excess.positive?
           submit_chunk while whole_chunk? && @stream.room?
         end
 
-        # A chunk of silence, for a frame the paused window does not run (plan 24, decision 7).
-        def queue_silence = queue(Array.new(@chunk_size, 0))
-
         # Drops the samples queued and not yet submitted, after a save state is loaded (plan 35, decision 8).
         def clear = @pending.clear
+
+        # A frame was presented (plan 41, decision 9): one for which nothing was queued since the last (a paused game, a
+        # menu over one) gets a chunk of silence, so the audio keeps pacing the window; one that queued samples or
+        # silence of its own, a tone included, gets nothing more.
+        def close_frame
+          queue_silence unless @queued
+          @queued = false
+        end
 
         def wait
           while whole_chunk?
@@ -50,6 +57,9 @@ module Ruby
         end
 
         private
+
+        # A chunk of silence, for a frame that queued no audio of its own.
+        def queue_silence = queue(Array.new(@chunk_size, 0))
 
         def whole_chunk? = @pending.size >= @chunk_size
 

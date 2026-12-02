@@ -109,16 +109,40 @@ RSpec.describe Ruby::Nes::Frontends::AudioPacing do
     end
   end
 
-  describe '#queue_silence' do
+  # Every frame presented carries a chunk of audio, so the audio keeps pacing the window (plan 41, decision 9): a paused
+  # game queues none, and gets silence; a frame that queued its own, a tone over a paused game included, gets nothing
+  # more.
+  describe '#close_frame' do
     subject(:pacing) { described_class.new(stream:, chunk_size: 2, sleeper:) }
 
     let(:stream) { instance_double(Ruby::Nes::Frontends::RaylibAudioStream, submit: nil, room?: true) }
     let(:sleeper) { instance_double(Proc, call: nil) }
 
-    it 'queues a chunk of zeros' do
-      pacing.queue_silence
+    context 'when nothing was queued since the last frame' do
+      it 'queues a chunk of silence' do
+        pacing.close_frame
 
-      expect(stream).to have_received(:submit).once.with([0, 0])
+        expect(stream).to have_received(:submit).once.with([0, 0])
+      end
+    end
+
+    context 'when samples were queued' do
+      it 'queues nothing more' do
+        pacing.queue([5, 6])
+        pacing.close_frame
+
+        expect(stream).to have_received(:submit).once.with([5, 6])
+      end
+    end
+
+    context 'when the frame before queued samples and this one nothing' do
+      it 'queues a chunk of silence' do
+        pacing.queue([5, 6])
+        pacing.close_frame
+        pacing.close_frame
+
+        expect(stream).to have_received(:submit).with([0, 0]).once
+      end
     end
   end
 

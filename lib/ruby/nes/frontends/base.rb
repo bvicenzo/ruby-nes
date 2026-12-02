@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require_relative '../audio'
+require_relative 'viewport'
+require_relative 'volume'
+
 module Ruby
   module Nes
     # Everything around the core that a person sees, hears and touches (docs/architecture.md, Frame buffer contract):
@@ -29,8 +33,6 @@ module Ruby
       # - `next_screen`: the ROM browser goes from its list to a game or back (plan 37, decision 7): the frontend starts
       #   over, not paused nor quitting, its queued audio dropped, and the buttons held then are left out of
       #   `button_states` until let go (plan 38); nothing by default;
-      # - `queue_silence`: a frame of silence for a screen with no sound, the ROM browser's list, so audio keeps pacing
-      #   it (plan 37, decision 7); nothing by default;
       # - `menu_requested?`: whether the player asked for a menu (plan 38): the pause menu in a game, the list's menu in
       #   the ROM browser, closing a menu that is open; false by default;
       # - `leave`: a menu's order to end the screen, as BACK TO THE LIST does: `running?` turns false until
@@ -45,9 +47,20 @@ module Ruby
       #   plan 40, decision 5); none by default;
       # - `rebind(keys:, gamepad_buttons:)`: new bindings from the controls screen, as Frontends::Config gives them,
       #   used from the next frame on (plan 40); nothing by default;
+      # - `volume`, `volume=(volume)`: the Frontends::Volume the frontend plays at, set from the settings screen (plan
+      #   41); Volume::FULL by default, with no sound to set;
+      # - `viewport`, `viewport=(viewport)`: the Frontends::Viewport the window shows, changed from the settings screen
+      #   (plan 41); Viewport::DEFAULT by default, with no window to change;
+      # - `largest_scale(viewport)`: the largest scale at which a window of `viewport`'s pixel aspect and crop fits the
+      #   monitor (plan 41, decision 12); the viewport's own by default, a frontend with no monitor offering no larger;
       # - `close`: once the run ends, however it ends, releases what the frontend opened (a window, an audio device;
       #   plan 17); nothing by default.
       class Base
+        # The NTSC frame rate, rounded: 60.0988 (https://www.nesdev.org/wiki/Cycle_reference_chart).
+        FRAMES_PER_SECOND = 60
+        # A frame of audio at the core's rate, 800 samples (plan 24): what a frontend queues per frame.
+        SAMPLES_PER_FRAME = Audio::SAMPLE_RATE / FRAMES_PER_SECOND
+
         def running?
           raise NotImplementedError, "#{self.class} must implement running?"
         end
@@ -76,8 +89,6 @@ module Ruby
 
         def next_screen = nil
 
-        def queue_silence = nil
-
         def menu_requested? = false
 
         def leave = nil
@@ -91,6 +102,20 @@ module Ruby
         def buttons_tapped = []
 
         def rebind(**) = nil
+
+        def volume = Volume::FULL
+
+        def volume=(_volume)
+          nil
+        end
+
+        def viewport = Viewport::DEFAULT
+
+        def viewport=(_viewport)
+          nil
+        end
+
+        def largest_scale(viewport) = viewport.scale
 
         def close = nil
       end

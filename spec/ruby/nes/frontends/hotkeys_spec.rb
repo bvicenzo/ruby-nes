@@ -3,9 +3,9 @@
 require 'ruby/nes/frontends/hotkeys'
 
 # The keys that drive the emulator rather than the controller (plan 18, decision 6): quit, pause, reset and the frame
-# rate overlay, the save states' (plan 35, decision 3) and the menu's (plan 38, decision 2). A windowed frontend tells it
-# once per frame which bound keys were pressed during that frame; pause and the overlay toggle on each frame their key
-# is pressed, reset, the menu and a state action are asked for during that frame only, quit stays asked. The ROM
+# rate overlay, the save states' (plan 35, decision 3) and the menu's (plan 38, decision 2). A windowed frontend tells
+# it once per frame which bound keys were pressed during that frame; pause and the overlay toggle on each frame their
+# key is pressed, reset, the menu and a state action are asked for during that frame only, quit stays asked. The ROM
 # browser starts them over between screens (plan 37, decision 7), keeping the overlay as the player left it. The first
 # gamepad's buttons drive them too, a button counting as the frame it is tapped (plan 40, decisions 3 and 5), and the
 # controls screen binds them anew while the window runs (plan 40). Key and button codes here are arbitrary integers, as
@@ -301,10 +301,77 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
     end
   end
 
+  describe '#volume_action' do
+    subject(:hotkeys) { described_class.new(bindings, gamepad_buttons: { 4 => :mute }) }
+
+    let(:bindings) { { 45 => :volume_down, 61 => :volume_up, 77 => :mute, 80 => :pause } }
+
+    context 'when no volume key has been pressed' do
+      before { hotkeys.poll { |key_code| key_code == 80 } }
+
+      it 'is nil' do
+        expect(hotkeys.volume_action).to be_nil
+      end
+    end
+
+    context 'when the last poll pressed a volume key' do
+      context 'and it is the volume down key' do
+        before { hotkeys.poll { |key_code| key_code == 45 } }
+
+        it 'is volume_down' do
+          expect(hotkeys.volume_action).to eq(:volume_down)
+        end
+      end
+
+      context 'and it is the volume up key' do
+        before { hotkeys.poll { |key_code| key_code == 61 } }
+
+        it 'is volume_up' do
+          expect(hotkeys.volume_action).to eq(:volume_up)
+        end
+      end
+
+      context 'and it is the mute key' do
+        before { hotkeys.poll { |key_code| key_code == 77 } }
+
+        it 'is mute' do
+          expect(hotkeys.volume_action).to eq(:mute)
+        end
+      end
+
+      context 'and the volume down and up keys were both pressed' do
+        before { hotkeys.poll { |key_code| [61, 45].include?(key_code) } }
+
+        it 'is volume_down' do
+          expect(hotkeys.volume_action).to eq(:volume_down)
+        end
+      end
+    end
+
+    context 'when the last poll tapped a gamepad button bound to a volume action' do
+      before { hotkeys.poll(taps: [4]) { false } }
+
+      it 'is that action' do
+        expect(hotkeys.volume_action).to eq(:mute)
+      end
+    end
+
+    context 'when only an earlier poll pressed a volume key' do
+      before do
+        hotkeys.poll { |key_code| key_code == 45 }
+        hotkeys.poll { false }
+      end
+
+      it 'is nil' do
+        expect(hotkeys.volume_action).to be_nil
+      end
+    end
+  end
+
   describe '#restart' do
     subject(:hotkeys) do
       described_class.new(
-        { 256 => :quit, 80 => :pause, 82 => :reset, 70 => :frame_rate, 116 => :save_state, 27 => :menu }
+        { 256 => :quit, 80 => :pause, 82 => :reset, 70 => :frame_rate, 116 => :save_state, 27 => :menu, 77 => :mute }
       )
     end
 
@@ -319,6 +386,7 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
         reset_requested?: false,
         menu_requested?: false,
         state_action: nil,
+        volume_action: nil,
         frame_rate_shown?: false
       )
     end
