@@ -81,6 +81,7 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
             notify: nil,
             button_states: [0x00, 0x00],
             queue_audio: nil,
+            frame_ran: nil,
             present: nil
           )
         end
@@ -121,6 +122,7 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
             state_action: nil,
             button_states: [0x00, 0x00],
             queue_audio: nil,
+            frame_ran: nil,
             present: nil
           )
         end
@@ -250,6 +252,7 @@ RSpec.describe Ruby::Nes::CommandLine::Game do
             state_action: nil,
             button_states: [0x00, 0x00],
             queue_audio: nil,
+            frame_ran: nil,
             present: nil
           )
         end

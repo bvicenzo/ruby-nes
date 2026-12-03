@@ -19,22 +19,29 @@ module Ruby
       # back to; as the window closes, however its run ends, the settings file writes the volume it plays at when it
       # changed (plan 41, decision 6).
       #
+      # Both open the window with a Frontends::ScreenAwake that keeps the screen awake while a game plays, through the
+      # way the environment offers (Frontends::IdleInhibitors), unless the config's `video: keep_awake:` is false (plan
+      # 42); a way that fails is said on the error output.
+      #
       # Off the hot path.
       class Window
         ROMS_FOLDER = 'roms'
 
         # `open_window` takes `keys:`, `gamepad_buttons:` and `gamepad_mappings:` (Frontends::Config), `viewport:`,
-        # `volume:`, `jit_name:` and `audio:` (false with --no-audio) and returns the frontend.
+        # `volume:`, `jit_name:`, `audio:` (false with --no-audio) and `screen_awake:` and returns the frontend.
+        # `environment` (ENV, or a Hash in its place) names the desktop's ways to keep the screen awake.
         def initialize(
           open_window: RaylibWindow,
           default_config_path: ConfigFile::DEFAULT_PATH,
           error_output: $stderr,
-          saves_directory: Saves::Directory.new
+          saves_directory: Saves::Directory.new,
+          environment: ENV
         )
           @open_window = open_window
           @default_config_path = default_config_path
           @error_output = error_output
           @saves_directory = saves_directory
+          @environment = environment
         end
 
         # Runs the console in the window; raises Config::InvalidConfig, Saves::InvalidSave, Error or SystemCallError
@@ -115,8 +122,18 @@ module Ruby
             viewport: options.viewport_over(config.viewport),
             volume: config.volume,
             jit_name:,
-            audio: options.audio
+            audio: options.audio,
+            screen_awake: screen_awake(config)
           )
+        end
+
+        def screen_awake(config)
+          inhibitor = Frontends::IdleInhibitors.for(
+            enabled: config.keep_awake,
+            environment: @environment,
+            error_output: @error_output
+          )
+          Frontends::ScreenAwake.new(inhibitor:)
         end
 
         # The save is written before the window closes, and the window closes even when the save cannot be written.

@@ -20,7 +20,9 @@ require 'ruby/nes/command_line'
 # folder that cannot be read opens no window.
 RSpec.describe Ruby::Nes::CommandLine::Window do
   describe '#run' do
-    subject(:window) { described_class.new(open_window:, default_config_path:, error_output:, saves_directory:) }
+    subject(:window) do
+      described_class.new(open_window:, default_config_path:, error_output:, saves_directory:, environment: {})
+    end
 
     let(:directory) { Dir.mktmpdir }
     let(:default_config_path) { File.join(directory, 'default.yml') }
@@ -173,15 +175,16 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
                 before do
                   config = "keys:\n  pause: space\ngamepad:\n  a: right_trigger_1\ngamepad_mappings: 0300,Pad\n" \
-                           "video:\n  scale: 4\n  crop_overscan: true\naudio:\n  volume: 40\n"
+                           "video:\n  scale: 4\n  crop_overscan: true\n  keep_awake: false\naudio:\n  volume: 40\n"
                   File.write(config_path, config)
                   allow(Ruby::Nes::CommandLine::Game).to receive(:new).and_return(game)
+                  allow(Ruby::Nes::Frontends::IdleInhibitors).to receive(:for).and_call_original
                   allow(Ruby::Nes::CommandLine::SettingsFile).to receive(:new).and_call_original
                   window.run(console, options, jit_name: 'zjit')
                 end
 
                 # The command line's scale and aspect win over the file's; the file's crop holds (plan 41, decision 7).
-                it 'opens it with the keys, the gamepad config, the viewport, the volume, the JIT and the audio' do
+                it 'opens it with the inputs, the viewport, the volume, the JIT, the audio and the screen awake' do
                   expect(open_window).to have_received(:call).with(
                     keys: a_hash_including(pause: ['space'], a: ['x']),
                     gamepad_buttons: a_hash_including(a: ['right_trigger_1'], start: ['middle_right']),
@@ -189,8 +192,15 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                     viewport: an_object_having_attributes(width: 585, height: 448),
                     volume: Ruby::Nes::Frontends::Volume.new(level: 4),
                     jit_name: 'zjit',
-                    audio: true
+                    audio: true,
+                    screen_awake: an_instance_of(Ruby::Nes::Frontends::ScreenAwake)
                   )
+                end
+
+                # Plan 42, decisions 1 and 4.
+                it 'keeps the screen awake as the config says, through the ways the environment offers' do
+                  expect(Ruby::Nes::Frontends::IdleInhibitors)
+                    .to have_received(:for).with(enabled: false, environment: {}, error_output:)
                 end
 
                 it "plays the ROM's game in it, its saves in the saves directory", :aggregate_failures do
@@ -252,7 +262,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
   end
 
   describe '#browse' do
-    subject(:window) { described_class.new(open_window:, default_config_path:, error_output:, saves_directory:) }
+    subject(:window) do
+      described_class.new(open_window:, default_config_path:, error_output:, saves_directory:, environment: {})
+    end
 
     let(:directory) { Dir.mktmpdir }
     let(:default_config_path) { File.join(directory, 'default.yml') }

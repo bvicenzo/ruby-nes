@@ -15,6 +15,8 @@ require_relative 'frontends/tone'
 require_relative 'frontends/browser'
 require_relative 'frontends/pause'
 require_relative 'frontends/settings'
+require_relative 'frontends/idle_inhibitors'
+require_relative 'frontends/screen_awake'
 require_relative 'saves'
 
 module Ruby

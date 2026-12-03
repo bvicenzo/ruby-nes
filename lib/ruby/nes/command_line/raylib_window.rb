@@ -11,7 +11,8 @@ module Ruby
         INSTALL_HINT = 'the window needs the optional frontends group: bundle config set --local with frontends'
 
         # A Frontends::Raylib with the window's keyword arguments (`keys:`, `gamepad_buttons:`, `gamepad_mappings:`,
-        # `viewport:`, `volume:`, `jit_name:`, `audio:`, and `hidden:` for the specs); `library` serves the specs too.
+        # `viewport:`, `volume:`, `jit_name:`, `audio:`, `screen_awake:`, and `hidden:` for the specs); `library` serves
+        # the specs too.
         # The gem, or the raylib library file its platform build should ship, may be missing: both are a LoadError.
         def self.call(library: LIBRARY, **window)
           require library
