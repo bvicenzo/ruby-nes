@@ -38,6 +38,8 @@ jobs:
         run: bundle exec rake
         env:
           COVERAGE: '1'
+          # A dot per example: the CI log stays short; .rspec keeps the documentation format for local runs.
+          SPEC_OPTS: --format progress
 
       # The README's coverage badge: the fast suite's branch coverage, drawn here as an SVG and force-pushed as the only
       # commit of the `badges` branch, so no outside service has to read the repository.
@@ -93,4 +95,5 @@ jobs:
         run: bundle exec rspec --tag slow
         env:
           SLOW: '1'
+          SPEC_OPTS: --format progress
           RUBYOPT: --yjit
