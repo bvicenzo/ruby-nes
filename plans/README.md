@@ -72,6 +72,14 @@ Conventions (see also `CLAUDE.md`):
 | 39 | [The audio device's period on Linux](39-audio-device-period.md) | 24, 32 | done |
 | 40 | [On-screen controls](40-on-screen-controls.md) | 38 | done |
 | 41 | [On-screen volume and video](41-on-screen-volume-and-video.md) | 40 | done |
+| 42 | [Keeping the screen awake](42-keeping-the-screen-awake.md) | 41 | todo |
+| 43 | [Fullscreen](43-fullscreen.md) | 41 | todo |
+| 44 | [Scanlines and a CRT filter](44-crt-filter.md) | 43 | todo |
+| 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | todo |
+| 46 | [More boards: the discrete-logic mappers](46-discrete-mappers.md) | 41 | todo |
+| 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | todo |
+| 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | todo |
+| 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | todo |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
