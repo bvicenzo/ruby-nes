@@ -136,8 +136,9 @@ bundle config set --local with frontends   # the window's gem lives in an option
 bundle install
 ```
 
-The window's gem, raylib-bindings, is in an **optional** Gemfile group named `frontends`. The emulation core never
-needs it, and the test suite runs without it. A plain `bundle install` skips it, and the emulator then stops with a
+The window's gems, raylib-bindings and ruby-dbus (which keeps the screen awake on Linux desktops other than Hyprland,
+see The screensaver), are in an **optional** Gemfile group named `frontends`. The emulation core never needs them, and
+the test suite runs without them. A plain `bundle install` skips it, and the emulator then stops with a
 message asking for this group. `bundle config set --local with frontends` writes the choice into `.bundle/config`, so
 every later `bundle install` in this checkout installs it.
 
@@ -297,7 +298,8 @@ Quitting is in the menu, so `quit` has no key unless the file gives it one; `qui
 before the menu (in a game started from the list it returns to the list, elsewhere it quits), and leaves the menu to
 L + R on the gamepad.
 
-The settings screen's values are two sections of the same file, each setting left out keeping its default:
+The settings screen's values are two sections of the same file, each setting left out keeping its default. The
+`video:` section also holds `keep_awake`, which only the file sets (see The screensaver):
 
 ```yaml
 audio:
@@ -306,6 +308,7 @@ video:
   scale: 4              # 1 and up (3)
   aspect: '8:7'         # square or '8:7', quoted: YAML reads a bare 8:7 as a number (square)
   crop_overscan: true   # true or false (false)
+  keep_awake: false     # true or false (true)
 ```
 
 ### Gamepads
@@ -355,27 +358,33 @@ pad (DragonRise chip, `0079:0011`) is known to raylib on Linux and macOS as it i
 
 ### The screensaver
 
-Most systems count only the keyboard and the mouse as activity, so a game played on a gamepad alone can be taken over
-by the screensaver or the lock screen after a few minutes. ruby-nes does not yet ask the system to stay awake, and a
-compositor that listens only to Wayland's idle-inhibit protocol could not hear it anyway: raylib's window is an X11 one,
-run through XWayland. Until then, the desktop can be told to keep the screen awake while the emulator's window is
-focused. On Hyprland (Omarchy included), whose Lua config matches the window by its class, `ruby-nes`:
+Most systems count only the keyboard and the mouse as activity, and the window reads the gamepads on its own, so a game
+played on a pad alone would be taken over by the screensaver or the lock screen after a few minutes. So, while a game
+runs in the window and the window has the focus, it asks the system to keep the screen awake, the way SDL games do,
+and lets go as soon as no game runs: paused, in a menu, in the ROM list, on the controls or settings screen, behind
+another window, and when the window closes, however it closes. A game paused and left alone lets the screen sleep on
+time.
 
-```lua
--- Omarchy, in ~/.config/hypr/hyprland.lua:
-o.window("ruby-nes", { idle_inhibit = "focus" })
--- Hyprland without Omarchy's helpers:
-hl.window_rule({ match = { class = "ruby-nes" }, idle_inhibit = "focus" })
+- **Hyprland** (Omarchy included): the window resets Hyprland's idle timers through its IPC socket as play starts
+  and every 30 seconds while it goes on (`hl.dsp.force_idle(0)`, as if there were activity), as SDL does on X11. The
+  Omarchy shell's idle monitor and hypridle both count from there, and nothing is left behind when play stops or the
+  emulator dies. No window rule is needed: an `idle_inhibit` rule for the window holds only while nothing changes the
+  focus, and can be removed. It works with a Lua config (`hl.dsp.force_idle(0)`) and with a hyprlang one
+  (`forceidle 0`).
+- **Other Linux desktops** (GNOME, KDE Plasma, Xfce, Cinnamon, MATE): the window asks
+  `org.freedesktop.ScreenSaver` on the session bus, through the ruby-dbus gem of the `frontends` group. This was
+  checked against the freedesktop specification with a stand-in service, not on a real GNOME or KDE yet.
+- **macOS and Windows**: not yet (`IOPMAssertionCreateWithName`, `SetThreadExecutionState`). Neither is the desktop
+  portal that Flatpak and Snap sandboxes need.
+
+When the way the system offers fails (no socket, a refusal), one line on the error output says so
+(`ruby-nes: cannot keep the screen awake: …`) and the game goes on. To keep the system's own timing, turn it off in the
+config file:
+
+```yaml
+video:
+  keep_awake: false
 ```
-
-`focus` keeps the screen awake while the window has focus: a game paused and left focused keeps it awake too, but the
-screen sleeps again once another window takes the focus. `always` keeps it awake as long as the window is open.
-`fullscreen`, the rule Omarchy gives other emulators, never applies here, as the window has no fullscreen mode.
-
-A future version could ask the system itself, the way SDL games do: `SetThreadExecutionState` on Windows,
-`IOPMAssertionCreateWithName` on macOS, and `org.freedesktop.ScreenSaver.Inhibit` over D-Bus (or the desktop portal's
-Inhibit) on Linux. Desktops that listen only to the Wayland protocol would still need the rule above while the window
-is X11.
 
 ### Saves
 
