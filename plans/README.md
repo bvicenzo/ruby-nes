@@ -72,7 +72,7 @@ Conventions (see also `CLAUDE.md`):
 | 39 | [The audio device's period on Linux](39-audio-device-period.md) | 24, 32 | done |
 | 40 | [On-screen controls](40-on-screen-controls.md) | 38 | done |
 | 41 | [On-screen volume and video](41-on-screen-volume-and-video.md) | 40 | done |
-| 42 | [Keeping the screen awake](42-keeping-the-screen-awake.md) | 41 | todo |
+| 42 | [Keeping the screen awake](42-keeping-the-screen-awake.md) | 41 | done |
 | 43 | [Fullscreen](43-fullscreen.md) | 41 | todo |
 | 44 | [Scanlines and a CRT filter](44-crt-filter.md) | 43 | todo |
 | 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | todo |
@@ -125,6 +125,8 @@ and can go before 35.
 - Keys for controller 2 on the keyboard: since plan 36 a second gamepad drives controller 2, but one person with one pad
   and the keyboard has no controller 2. The Legend of Zelda saves with Up + A on controller 2 (plan 34, manual test), so
   without a second pad only a Game Over's SAVE reaches its save.
+- The screen kept awake on macOS (`IOPMAssertionCreateWithName`) and Windows (`SetThreadExecutionState`), and through
+  the desktop portal for Flatpak and Snap (plan 42, decision 3).
 - MMC5, MMC2/MMC4, NES 2.0 extended fields beyond detection.
 - PAL timing.
 - Ractors — discarded: CPU, PPU and APU are coupled at cycle granularity, so message passing would cost more than it

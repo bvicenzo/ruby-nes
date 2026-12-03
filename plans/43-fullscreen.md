@@ -30,6 +30,11 @@ alike; the notice and the overlay placed relative to the picture or the screen (
 
 Out: choosing the monitor (the window's current one), a video mode or refresh rate of its own, shaders (plan 44).
 
+Note from plan 42's second review: `Config::Video` now repeats the boolean field's `takes: 'true or false'` and
+`accepts:` for `crop_overscan` and `keep_awake`; `fullscreen` would be the third copy, so extract a shared boolean field
+here. `Config::Video.changes(viewport, keep_awake:)` also grows a keyword per field: pass the config, or a value of the
+video settings, instead.
+
 ## Open decisions
 
 1. **Which fullscreen.** (a) Borderless windowed (`ToggleBorderlessWindowed`): no mode switch, quick to toggle, works
