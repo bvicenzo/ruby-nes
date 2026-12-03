@@ -86,6 +86,14 @@ RSpec.describe Ruby::Nes::Frontends::Base do
     end
   end
 
+  describe '#frame_ran' do
+    subject(:frontend) { described_class.new }
+
+    it 'does nothing' do
+      expect(frontend.frame_ran).to be_nil
+    end
+  end
+
   describe '#close' do
     subject(:frontend) { described_class.new }
 

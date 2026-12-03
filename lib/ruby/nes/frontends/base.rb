@@ -25,6 +25,9 @@ module Ruby
       #   default;
       # - `queue_audio(samples)`: the signed 16-bit audio samples of the frame just run, before it is presented (plan
       #   24); ignored by default;
+      # - `frame_ran`: the driver ran a frame of the game, after its audio and before presenting it, which a paused
+      #   game, a menu or a screen of its own never does, so the window keeps the screen awake while one plays (plan
+      #   42, decision 2); nothing by default;
       # - `state_action`: the save state action asked for before the next frame (Saves::StateSlots::ACTIONS), or nil;
       #   nil by default (plan 35);
       # - `notify(message)`: a short message to show the player ("State 3 saved"); shown nowhere by default;
@@ -78,6 +81,8 @@ module Ruby
         def reset_requested? = false
 
         def queue_audio(_samples) = nil
+
+        def frame_ran = nil
 
         def state_action = nil
 

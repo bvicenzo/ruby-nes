@@ -28,6 +28,7 @@ module Ruby
       #     scale: 4
       #     aspect: '8:7'
       #     crop_overscan: true
+      #     keep_awake: false
       #
       # `keys:` binds each action, a controller button (Input::Controller::BUTTONS) or a hotkey (Hotkeys::ACTIONS), to
       # keyboard keys; `gamepad:` binds the same actions to gamepad buttons, the hotkeys with none by default (plan 40,
@@ -36,7 +37,8 @@ module Ruby
       # GameControllerDB format, one pad per line, for pads the library does not know (plan 36, decision 4).
       # `roms_directory:` is the folder the ROM browser lists when the command line names none, kept as written (plan
       # 37, decision 1). `audio:` is the window's volume (Config::Audio) and `video:` its viewport (Config::Video), set
-      # from the settings screen (plan 41). `text` is the file as the program writes it back (plan 40, decision 1). Off
+      # from the settings screen (plan 41), and whether it keeps the screen awake while a game plays, set in the file
+      # only (plan 42, decision 4). `text` is the file as the program writes it back (plan 40, decision 1). Off
       # the hot path: read once, written as a settings screen closes or the window does.
       class Config
         # The file cannot be used: the message says why.
@@ -117,7 +119,8 @@ module Ruby
             gamepad_mappings: text(document, GAMEPAD_MAPPINGS, 'the text of SDL GameControllerDB lines'),
             roms_directory: text(document, ROMS_DIRECTORY, 'the path of a folder'),
             volume: Audio.volume(document[AUDIO]),
-            viewport: Video.viewport(document[VIDEO])
+            viewport: Video.viewport(document[VIDEO]),
+            keep_awake: Video.keep_awake(document[VIDEO])
           )
         end
 
@@ -154,8 +157,10 @@ module Ruby
         attr_reader :roms_directory
         # The window's Frontends::Volume and Frontends::Viewport (plan 41).
         attr_reader :volume, :viewport
+        # Whether the window keeps the screen awake while a game plays (plan 42).
+        attr_reader :keep_awake
 
-        # `volume` and `viewport` default to the window's own when the file sets neither.
+        # `volume`, `viewport` and `keep_awake` default to the window's own when the file sets none.
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(
           keys:,
@@ -163,7 +168,8 @@ module Ruby
           gamepad_mappings:,
           roms_directory:,
           volume: Volume::FULL,
-          viewport: Viewport::DEFAULT
+          viewport: Viewport::DEFAULT,
+          keep_awake: true
         )
           @keys = keys.freeze
           @gamepad_buttons = gamepad_buttons.freeze
@@ -171,11 +177,21 @@ module Ruby
           @roms_directory = roms_directory
           @volume = volume
           @viewport = viewport
+          @keep_awake = keep_awake
         end
 
         # A copy with the settings in `changes` (the keyword arguments of `new`) instead of its own.
         def with(**changes)
-          Config.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:, volume:, viewport:, **changes)
+          Config.new(
+            keys:,
+            gamepad_buttons:,
+            gamepad_mappings:,
+            roms_directory:,
+            volume:,
+            viewport:,
+            keep_awake:,
+            **changes
+          )
         end
 
         # The actions left without the key their defaults give them. Actions without a gamepad button are not named:
@@ -185,8 +201,8 @@ module Ruby
 
         # The config file's YAML text (plan 40, decision 1): HEADER, then the actions of `keys:` and `gamepad:` that
         # differ from their defaults, a single input as its name, the text sections as read, and the settings of
-        # `audio:` and `video:` that differ from their defaults (plan 41). A section with nothing to write is left out.
-        # Config.parse reads it back as the same config.
+        # `audio:` and `video:` that differ from their defaults (plans 41 and 42). A section with nothing to write is
+        # left out. Config.parse reads it back as the same config.
         def text
           document = {
             KEYS => file_section(KEY_BINDINGS.changes(keys)),
@@ -194,7 +210,7 @@ module Ruby
             GAMEPAD_MAPPINGS => gamepad_mappings,
             ROMS_DIRECTORY => roms_directory,
             AUDIO => Audio.changes(volume),
-            VIDEO => Video.changes(viewport)
+            VIDEO => Video.changes(viewport, keep_awake:)
           }.reject { |_section, value| value.nil? || value.empty? }
           return HEADER if document.empty?
 

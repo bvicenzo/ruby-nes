@@ -5,6 +5,7 @@ require 'ruby/nes/frontends/config'
 # The config file's `video:` section (plan 41, decision 8): `scale`, a whole number from 1 up; `aspect`, square or
 # '8:7', "exactly 8:7" (https://www.nesdev.org/wiki/Overscan), which must be quoted, since YAML reads an unquoted 8:7 as
 # a number; `crop_overscan`, true or false. Each defaults to Viewport::DEFAULT's (scale 3, square, the overscan shown).
+# `keep_awake`, true or false, keeps the screen awake while a game plays (plan 42, decision 4), true by default.
 RSpec.describe Ruby::Nes::Frontends::Config::Video do
   describe '.viewport' do
     context 'when the section is absent' do
@@ -90,30 +91,76 @@ RSpec.describe Ruby::Nes::Frontends::Config::Video do
     end
   end
 
+  describe '.keep_awake' do
+    context 'when the section is absent' do
+      it 'keeps the screen awake' do
+        expect(described_class.keep_awake(nil)).to be(true)
+      end
+    end
+
+    context 'when the section leaves it out' do
+      it 'keeps the screen awake' do
+        expect(described_class.keep_awake({ 'scale' => 2 })).to be(true)
+      end
+    end
+
+    context 'when it is text' do
+      it 'is refused, naming what it takes' do
+        expect { described_class.keep_awake({ 'keep_awake' => 'no' }) }
+          .to raise_error(
+            Ruby::Nes::Frontends::Config::InvalidConfig,
+            'video: keep_awake takes true or false, not "no"'
+          )
+      end
+    end
+
+    context 'when it is false' do
+      it 'lets the screen sleep' do
+        expect(described_class.keep_awake({ 'keep_awake' => false })).to be(false)
+      end
+    end
+
+    context 'when it is true' do
+      it 'keeps the screen awake' do
+        expect(described_class.keep_awake({ 'keep_awake' => true })).to be(true)
+      end
+    end
+  end
+
   describe '.changes' do
     context 'when the viewport is the default' do
       it 'is empty' do
-        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT)).to eq({})
+        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT, keep_awake: true)).to eq({})
       end
     end
 
     context 'when the scale differs' do
       it 'is the scale' do
-        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 4))).to eq({ 'scale' => 4 })
+        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 4), keep_awake: true))
+          .to eq({ 'scale' => 4 })
       end
     end
 
     context 'when the pixels are 8:7' do
       it "is the aspect's name" do
-        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT.with(pixel_aspect: Rational(8, 7))))
+        viewport = Ruby::Nes::Frontends::Viewport::DEFAULT.with(pixel_aspect: Rational(8, 7))
+        expect(described_class.changes(viewport, keep_awake: true))
           .to eq({ 'aspect' => '8:7' })
       end
     end
 
     context 'when the overscan is cropped' do
       it 'is the crop' do
-        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT.with(crop_overscan: true)))
+        viewport = Ruby::Nes::Frontends::Viewport::DEFAULT.with(crop_overscan: true)
+        expect(described_class.changes(viewport, keep_awake: true))
           .to eq({ 'crop_overscan' => true })
+      end
+    end
+
+    context 'when the screen is not kept awake' do
+      it 'is the switch' do
+        expect(described_class.changes(Ruby::Nes::Frontends::Viewport::DEFAULT, keep_awake: false))
+          .to eq({ 'keep_awake' => false })
       end
     end
   end

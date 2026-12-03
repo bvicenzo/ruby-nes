@@ -255,6 +255,85 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         end
       end
     end
+
+    # Plan 42, decisions 2 and 5: the screen is kept awake while frames of the game run with the window in focus.
+    context 'when the window keeps the screen awake' do
+      subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, screen_awake:) }
+
+      let(:screen_awake) do
+        instance_double(Ruby::Nes::Frontends::ScreenAwake, frame_ran: nil, presented: nil, release: nil)
+      end
+
+      after { frontend.close }
+
+      context 'and another window has the focus' do
+        before do
+          allow(Raylib).to receive(:IsWindowFocused).and_return(false)
+          frontend.present(frame_buffer)
+        end
+
+        it 'tells the screen awake it presented a frame, out of focus' do
+          expect(screen_awake).to have_received(:presented).with(focused: false)
+        end
+      end
+
+      context 'and it has the focus' do
+        before do
+          allow(Raylib).to receive(:IsWindowFocused).and_return(true)
+          frontend.present(frame_buffer)
+        end
+
+        it 'tells the screen awake it presented a frame, in focus' do
+          expect(screen_awake).to have_received(:presented).with(focused: true)
+        end
+      end
+    end
+  end
+
+  describe '#frame_ran' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, screen_awake:) }
+
+    let(:screen_awake) do
+      instance_double(Ruby::Nes::Frontends::ScreenAwake, frame_ran: nil, presented: nil, release: nil)
+    end
+
+    before { frontend.frame_ran }
+
+    after { frontend.close }
+
+    it 'tells the screen awake a frame of the game ran' do
+      expect(screen_awake).to have_received(:frame_ran)
+    end
+  end
+
+  describe '#close' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, screen_awake:) }
+
+    let(:screen_awake) do
+      instance_double(Ruby::Nes::Frontends::ScreenAwake, frame_ran: nil, presented: nil, release: nil)
+    end
+
+    context 'when tearing the window down fails' do
+      before do
+        allow(Raylib).to receive(:CloseWindow).and_wrap_original do |close_window|
+          close_window.call
+          raise IOError, 'the display went away'
+        end
+      end
+
+      it 'lets the screen sleep again all the same', :aggregate_failures do
+        expect { frontend.close }.to raise_error(IOError, 'the display went away')
+        expect(screen_awake).to have_received(:release)
+      end
+    end
+
+    context 'when the window closes' do
+      before { frontend.close }
+
+      it 'lets the screen sleep again' do
+        expect(screen_awake).to have_received(:release)
+      end
+    end
   end
 
   describe '#queue_audio' do

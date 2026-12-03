@@ -61,6 +61,7 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
             state_action: nil,
             present: nil,
             queue_audio: nil,
+            frame_ran: nil,
             button_states: [0x00, 0x00]
           )
         end
@@ -78,6 +79,11 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
           allow(frontend).to receive(:present) { calls << :present }
           driver.run
           expect(calls).to eq([[:open, frontend], :run_frame, :present])
+        end
+
+        it 'tells the frontend a frame ran only in the turn that runs one' do
+          driver.run
+          expect(frontend).to have_received(:frame_ran).once
         end
       end
 
@@ -117,6 +123,7 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
                 state_action: nil,
                 present: nil,
                 queue_audio: nil,
+                frame_ran: nil,
                 button_states: [0x00, 0x00]
               )
             end
@@ -141,6 +148,10 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
 
             it 'tells the frame observer nothing' do
               expect(frame_observer).not_to have_received(:frame_ran)
+            end
+
+            it 'tells the frontend no frame ran' do
+              expect(frontend).not_to have_received(:frame_ran)
             end
           end
 
@@ -180,6 +191,7 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
                 state_action: nil,
                 present: nil,
                 queue_audio: nil,
+                frame_ran: nil,
                 button_states: [0x00, 0x00]
               )
             end
@@ -208,7 +220,8 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
                 reset_requested?: false,
                 state_action: nil,
                 present: nil,
-                queue_audio: nil
+                queue_audio: nil,
+                frame_ran: nil
               )
             end
 
@@ -268,6 +281,15 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
                 ]
               )
             end
+
+            it 'tells the frontend each frame ran, after its audio and before presenting it' do
+              calls = []
+              allow(frontend).to receive(:queue_audio) { calls << :queue_audio }
+              allow(frontend).to receive(:frame_ran) { calls << :frame_ran }
+              allow(frontend).to receive(:present) { calls << :present }
+              driver.run
+              expect(calls).to eq(%i[queue_audio frame_ran present queue_audio frame_ran present])
+            end
           end
 
           context 'and it asks for a save state action' do
@@ -279,6 +301,7 @@ RSpec.describe Ruby::Nes::Frontends::Driver do
                 reset_requested?: false,
                 present: nil,
                 queue_audio: nil,
+                frame_ran: nil,
                 button_states: [0x00, 0x00]
               )
             end

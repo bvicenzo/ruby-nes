@@ -29,6 +29,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         expect(config.roms_directory).to be_nil
         expect(config.volume).to eq(Ruby::Nes::Frontends::Volume::FULL)
         expect(config.viewport).to eq(Ruby::Nes::Frontends::Viewport::DEFAULT)
+        expect(config.keep_awake).to be(true)
       end
     end
 
@@ -151,6 +152,14 @@ RSpec.describe Ruby::Nes::Frontends::Config do
                 .to eq(Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: 1, crop_overscan: true))
             end
           end
+
+          context 'and its video section lets the screen sleep' do
+            let(:text) { "video:\n  keep_awake: false\n" }
+
+            it 'keeps that' do
+              expect(described_class.parse(text).keep_awake).to be(false)
+            end
+          end
         end
       end
     end
@@ -195,7 +204,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
 
   describe '#text' do
     subject(:config) do
-      described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:, volume:, viewport:)
+      described_class.new(keys:, gamepad_buttons:, gamepad_mappings:, roms_directory:, volume:, viewport:, keep_awake:)
     end
 
     context 'when nothing differs from the defaults and no text section is given' do
@@ -205,6 +214,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
       let(:roms_directory) { nil }
       let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
       let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+      let(:keep_awake) { true }
 
       it 'is the header alone' do
         expect(config.text).to eq(described_class::HEADER)
@@ -220,6 +230,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:keys) { described_class::DEFAULTS.merge(pause: ['space']) }
         let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
         let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { true }
 
         it 'leaves them out' do
           expect(YAML.safe_load(config.text)).to eq({ 'keys' => { 'pause' => 'space' } })
@@ -230,6 +241,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:keys) { described_class::DEFAULTS.merge(quit: ['q']) }
         let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
         let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { true }
 
         it 'writes its name' do
           expect(config.text).to end_with("keys:\n  quit: q\n")
@@ -240,6 +252,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:keys) { described_class::DEFAULTS.merge(b: %w[z left_control]) }
         let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
         let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { true }
 
         it 'writes them as a list' do
           expect(YAML.safe_load(config.text).dig('keys', 'b')).to eq(%w[z left_control])
@@ -250,6 +263,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:keys) { described_class::DEFAULTS.merge(reset: []) }
         let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
         let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { true }
 
         it 'writes an empty list' do
           expect(YAML.safe_load(config.text).dig('keys', 'reset')).to eq([])
@@ -260,6 +274,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:keys) { described_class::DEFAULTS }
         let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 4) }
         let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { true }
 
         it 'writes an audio section' do
           expect(config.text).to end_with("audio:\n  volume: 40\n")
@@ -272,9 +287,21 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         let(:viewport) do
           Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: false)
         end
+        let(:keep_awake) { true }
 
         it 'writes a video section' do
           expect(config.text).to end_with("video:\n  scale: 2\n  aspect: '8:7'\n")
+        end
+      end
+
+      context 'and the screen is not kept awake' do
+        let(:keys) { described_class::DEFAULTS }
+        let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
+        let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
+        let(:keep_awake) { false }
+
+        it 'writes it in the video section' do
+          expect(config.text).to end_with("video:\n  keep_awake: false\n")
         end
       end
     end
@@ -289,6 +316,7 @@ RSpec.describe Ruby::Nes::Frontends::Config do
       let(:roms_directory) { '~/games/nes' }
       let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 3) }
       let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 5, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+      let(:keep_awake) { false }
 
       it 'starts with the header' do
         expect(config.text).to start_with(described_class::HEADER)
@@ -303,6 +331,17 @@ RSpec.describe Ruby::Nes::Frontends::Config do
         expect(read_back.roms_directory).to eq(roms_directory)
         expect(read_back.volume).to eq(volume)
         expect(read_back.viewport).to eq(viewport)
+        expect(read_back.keep_awake).to be(keep_awake)
+      end
+    end
+  end
+
+  describe '#with' do
+    context 'when the screen is not kept awake' do
+      subject(:config) { described_class.parse("video:\n  keep_awake: false\n") }
+
+      it 'keeps it so in the copy' do
+        expect(config.with(volume: Ruby::Nes::Frontends::Volume.new(level: 4)).keep_awake).to be(false)
       end
     end
   end

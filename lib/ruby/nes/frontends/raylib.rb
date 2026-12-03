@@ -10,6 +10,7 @@ require_relative 'frame_pacing'
 require_relative 'frame_rate'
 require_relative 'gamepad'
 require_relative 'held_over'
+require_relative 'idle_inhibitors'
 require_relative 'hotkeys'
 require_relative 'key_bindings'
 require_relative 'config'
@@ -20,6 +21,7 @@ require_relative 'raylib_audio_stream'
 require_relative 'raylib_input'
 require_relative 'raylib_library'
 require_relative 'raylib_picture'
+require_relative 'screen_awake'
 require_relative 'viewport'
 require_relative 'volume'
 
@@ -44,7 +46,10 @@ module Ruby
       # notice, and the settings screen sets; the settings screen also resizes the window to another
       # Frontends::Viewport, no larger than the monitor fits (plan 41). Without audio, or when no audio device opens,
       # the timer paces it (Frontends::FramePacing). A pacing given replaces either, the audio still being fed (the
-      # benchmark's tone runs unpaced). The gem's module is `::Raylib`; this class is `Frontends::Raylib`.
+      # benchmark's tone runs unpaced). Its Frontends::ScreenAwake is told of each frame of the game that runs and of
+      # each frame presented, with whether the window has the focus, so the screen is kept awake while a game plays in
+      # it, and lets go as the window closes (plan 42). The gem's module is `::Raylib`; this class is
+      # `Frontends::Raylib`.
       class Raylib < Base
         TITLE = 'ruby-nes'
         # Signed 16-bit mono samples at the core's rate, 48 kHz (plan 24, decision 1).
@@ -101,6 +106,7 @@ module Ruby
         # (Frontends::Config); `gamepad_mappings`, SDL GameControllerDB lines for pads raylib does not know, are
         # handed to raylib, which skips the lines it cannot read without saying so. `jit_name` is shown in the overlay.
         # The pacing is the audio's with `audio` and an audio device, the timer's otherwise, unless one is given.
+        # `screen_awake` keeps the screen awake while a game plays; by default it asks nothing.
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(
           keys: Config::DEFAULTS,
@@ -111,9 +117,11 @@ module Ruby
           jit_name: 'none',
           audio: true,
           pacing: nil,
+          screen_awake: ScreenAwake.new(inhibitor: IdleInhibitors::NoInhibitor),
           hidden: false
         )
           super()
+          @screen_awake = screen_awake
           self.class.load_library
           read_input(keys, gamepad_buttons)
           @left = false
@@ -232,7 +240,8 @@ module Ruby
 
         # Draws the frame (and the overlay), reads the keys pressed, the buttons tapped, the hotkeys and the menu's
         # buttons meanwhile (raylib polls its input events as the drawing ends), counts the frame, steps the volume a
-        # hotkey asked for, gives a frame with no audio of its own a frame of silence and waits for the pacing.
+        # hotkey asked for, gives a frame with no audio of its own a frame of silence, tells the screen awake it
+        # presented a frame and whether the window has the focus, and waits for the pacing.
         def present(frame_buffer)
           ::Raylib.BeginDrawing
           @picture.draw(frame_buffer, @source, @destination)
@@ -244,8 +253,12 @@ module Ruby
           @notice.tick
           step_volume
           @audio_pacing&.close_frame
+          @screen_awake.presented(focused: ::Raylib.IsWindowFocused)
           @pacing.wait
         end
+
+        # A frame of the game ran: the screen awake is told (plan 42).
+        def frame_ran = @screen_awake.frame_ran
 
         # Queues the frame's samples for the audio pacing to submit; ignored without audio.
         def queue_audio(samples)
@@ -256,6 +269,8 @@ module Ruby
           @audio_stream&.close
           @picture.close
           ::Raylib.CloseWindow
+        ensure
+          @screen_awake.release
         end
 
         private

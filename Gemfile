@@ -22,4 +22,6 @@ end
 # `bundle config set --local with frontends`.
 group :frontends, optional: true do
   gem 'raylib-bindings', '~> 0.8.4', require: false
+  # The screen kept awake off Hyprland, through org.freedesktop.ScreenSaver on the session bus (plan 42).
+  gem 'ruby-dbus', '~> 0.25.0', require: false
 end
