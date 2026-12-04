@@ -258,6 +258,10 @@ right change it, and the change applies at once:
 - **ASPECT**, SQUARE pixels or 8:7, the pixel aspect of a TV.
 - **OVERSCAN**, SHOWN (all 240 lines) or CROPPED (lines 8 to 231, as TVs did). A change of aspect or overscan that no
   longer fits the monitor lowers the scale to the largest that does.
+- **FULLSCREEN**, OFF or ON: the window fills its monitor, borderless, the mouse cursor hidden, and the picture sits
+  in the middle at the largest whole scale that fits, black around it, so every NES pixel stays the same size. The
+  screen decides the scale then: SCALE shows the one in use, grey. Back to OFF, the window returns to its size and
+  place (or to a new size, centred, when ASPECT or OVERSCAN changed meanwhile).
 
 Leaving the screen, with B or Escape, writes what it shows to the config file and says "Settings saved", unless nothing
 was changed; a scale, aspect or crop given on the command line is written only when the screen changed something.
@@ -268,6 +272,12 @@ keeps them there, the file winning as always, and the volume action left without
 ruby-nes starts ("no key for mute"); give it another key on the controls screen. The level a key leaves is written to
 the config file as the window closes (muting lasts for the session only), so a hand-written file is rewritten then, its
 comments dropped, as the controls screen does: the file written by hand is kept beside it as `config.yml.bak`.
+
+F11 switches fullscreen on and off anywhere, a game or a menu, with no message; the window opens again the way it was
+left, as the config file keeps it. Like the volume, a fullscreen the key changed is written to the config file as the
+window closes, rewriting a hand-written file then (the file written by hand is kept as `config.yml.bak`). A config file
+that already gives F11 to another action keeps it there, and `fullscreen` left without a key is named on the error
+output as ruby-nes starts ("no key for fullscreen"); give it another key on the controls screen.
 
 ### Keys
 
@@ -282,6 +292,7 @@ comments dropped, as the controls screen does: the file written by hand is kept 
 | | | | Previous / next state slot | F6 / F8 |
 | | | | Volume down / up | - / = |
 | | | | Mute | M |
+| | | | Fullscreen | F11 |
 | | | | Quit at once | none |
 
 Keys are set on the controls screen, or in `~/.config/ruby-nes/config.yml`, or in the file given with `--config`. Each action takes a key name or
@@ -309,6 +320,7 @@ video:
   aspect: '8:7'         # square or '8:7', quoted: YAML reads a bare 8:7 as a number (square)
   crop_overscan: true   # true or false (false)
   keep_awake: false     # true or false (true)
+  fullscreen: true      # true or false (false)
 ```
 
 ### Gamepads
