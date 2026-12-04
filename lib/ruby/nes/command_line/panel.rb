@@ -27,7 +27,8 @@ module Ruby
             volume: frontend.volume,
             viewport: frontend.viewport,
             fullscreen: frontend.fullscreen?,
-            largest_scale: frontend.method(:largest_scale)
+            largest_scale: frontend.method(:largest_scale),
+            fullscreen_scale: frontend.method(:fullscreen_scale)
           )
           run(panel, Frontends::Tone.new, frontend)
           save(panel, frontend) if panel.changed?

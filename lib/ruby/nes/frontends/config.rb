@@ -30,18 +30,21 @@ module Ruby
       #     crop_overscan: true
       #     keep_awake: false
       #     fullscreen: true
+      #     fit: integer
+      #     filter: scanlines
       #
       # `keys:` binds each action, a controller button (Input::Controller::BUTTONS) or a hotkey (Hotkeys::ACTIONS), to
       # keyboard keys; `gamepad:` binds the same actions to gamepad buttons, the hotkeys with none by default (plan 40,
       # decision 3). Both follow Config::Bindings's rules, from DEFAULTS and GAMEPAD_DEFAULTS. Names are the graphics
-      # library's: Frontends::KeyBindings turns them into codes. `gamepad_mappings:` is text in the SDL
-      # GameControllerDB format, one pad per line, for pads the library does not know (plan 36, decision 4).
-      # `roms_directory:` is the folder the ROM browser lists when the command line names none, kept as written (plan
-      # 37, decision 1). `audio:` is the window's volume (Config::Audio) and `video:` its viewport (Config::Video), set
-      # from the settings screen (plan 41), whether it keeps the screen awake while a game plays, set in the file
-      # only (plan 42, decision 4), and whether it opens fullscreen, set from the settings screen and the hotkey (plan
-      # 43). `text` is the file as the program writes it back (plan 40, decision 1). Off
-      # the hot path: read once, written as a settings screen closes or the window does.
+      # library's: Frontends::KeyBindings turns them into codes. `gamepad_mappings:` is text in the SDL GameControllerDB
+      # format, one pad per line, for pads the library does not know (plan 36, decision 4). `roms_directory:` is the
+      # folder the ROM browser lists when the command line names none, kept as written (plan 37, decision 1). `audio:`
+      # is the window's volume (Config::Audio) and `video:` its viewport (Config::Video), set from the settings screen
+      # (plan 41), whether it keeps the screen awake while a game plays, set in the file only (plan 42, decision 4),
+      # whether it opens fullscreen, set from the settings screen and the hotkey (plan 43), and how the picture fills a
+      # fullscreen window and is filtered, set from the settings screen (plan 44). `text` is the file as the program
+      # writes it back (plan 40, decision 1). Off the hot path: read once, written as a settings screen closes or the
+      # window does.
       class Config
         # The file cannot be used: the message says why.
         class InvalidConfig < Error; end

@@ -7,8 +7,16 @@ require 'ruby/nes/frontends/viewport'
 # "Emulators and LCD HDTVs tend to use" (https://www.nesdev.org/wiki/Overscan).
 RSpec.describe Ruby::Nes::Frontends::Viewport do
   describe 'DEFAULT' do
-    it 'is scale 3 with square pixels and the overscan shown' do
-      expect(described_class::DEFAULT).to eq(described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false))
+    it 'is scale 3 with square pixels, the overscan shown, its aspect kept as it fills a screen, unfiltered' do
+      expect(described_class::DEFAULT).to eq(
+        described_class.new(
+          scale: 3,
+          pixel_aspect: 1,
+          crop_overscan: false,
+          fit: Ruby::Nes::Frontends::Fit::ASPECT,
+          filter: Ruby::Nes::Frontends::Filter::NONE
+        )
+      )
     end
   end
 
@@ -202,18 +210,23 @@ RSpec.describe Ruby::Nes::Frontends::Viewport do
     end
   end
 
+  # A screen of 1920 × 1080 unless said otherwise; Frontends::Fit gives the picture's size, the viewport centres it.
   describe '#placed_in' do
-    context "when the screen is the viewport's own size" do
-      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+    context 'when it keeps its aspect' do
+      subject(:viewport) do
+        described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false, fit: Ruby::Nes::Frontends::Fit::ASPECT)
+      end
 
-      it 'fills it' do
-        expect(viewport.placed_in(width: 768, height: 720))
-          .to eq(described_class::Rectangle.new(x: 0, y: 0, width: 768, height: 720))
+      it "is scaled to the screen's height, centred" do
+        expect(viewport.placed_in(width: 1920, height: 1080))
+          .to eq(described_class::Rectangle.new(x: 384, y: 0, width: 1152, height: 1080))
       end
     end
 
-    context 'when the screen is larger, its height the limit' do
-      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+    context 'when it is at a whole scale' do
+      subject(:viewport) do
+        described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false, fit: Ruby::Nes::Frontends::Fit::INTEGER)
+      end
 
       it 'is at the largest scale that fits, centred' do
         expect(viewport.placed_in(width: 1920, height: 1080))
@@ -221,30 +234,82 @@ RSpec.describe Ruby::Nes::Frontends::Viewport do
       end
     end
 
-    context 'when the screen is larger, its width the limit' do
-      subject(:viewport) { described_class.new(scale: 2, pixel_aspect: 1, crop_overscan: false) }
-
-      it 'is at the largest scale that fits, centred' do
-        expect(viewport.placed_in(width: 800, height: 1080))
-          .to eq(described_class::Rectangle.new(x: 16, y: 180, width: 768, height: 720))
+    context 'when it is stretched' do
+      subject(:viewport) do
+        described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false, fit: Ruby::Nes::Frontends::Fit::STRETCH)
       end
-    end
 
-    context 'when the pixels are 8:7 and the overscan cropped' do
-      subject(:viewport) { described_class.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true) }
-
-      it 'keeps its aspect and crop at the largest scale that fits, centred' do
+      it 'fills the screen' do
         expect(viewport.placed_in(width: 1920, height: 1080))
-          .to eq(described_class::Rectangle.new(x: 375, y: 92, width: 1170, height: 896))
+          .to eq(described_class::Rectangle.new(x: 0, y: 0, width: 1920, height: 1080))
       end
     end
 
-    context 'when not even scale 1 fits' do
-      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+    # 8:7 pixels, the overscan cropped, its aspect kept: 1411 pixels wide, 509 left over.
+    context 'when the space left over is odd' do
+      subject(:viewport) do
+        described_class.new(
+          scale: 3, pixel_aspect: Rational(8, 7), crop_overscan: true, fit: Ruby::Nes::Frontends::Fit::ASPECT
+        )
+      end
 
-      it 'is at scale 1, centred, overflowing evenly' do
+      it 'leaves the extra pixel on the right' do
+        expect(viewport.placed_in(width: 1920, height: 1080))
+          .to eq(described_class::Rectangle.new(x: 254, y: 0, width: 1411, height: 1080))
+      end
+    end
+
+    context 'when the picture is larger than the screen' do
+      subject(:viewport) do
+        described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false, fit: Ruby::Nes::Frontends::Fit::INTEGER)
+      end
+
+      it 'overflows it evenly' do
         expect(viewport.placed_in(width: 200, height: 200))
           .to eq(described_class::Rectangle.new(x: -28, y: -20, width: 256, height: 240))
+      end
+    end
+  end
+
+  # Its aspect kept, on 1080 lines.
+  describe '#scale_in' do
+    context 'when the overscan is shown' do
+      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'is the screen pixels per NES line over 240 lines' do
+        expect(viewport.scale_in(width: 1920, height: 1080)).to eq(Rational(9, 2))
+      end
+    end
+
+    context 'when the overscan is cropped' do
+      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: true) }
+
+      it 'is the screen pixels per NES line over 224 lines' do
+        expect(viewport.scale_in(width: 1920, height: 1080)).to eq(Rational(135, 28))
+      end
+    end
+  end
+
+  describe '#filter_shown_in' do
+    context 'when the filter does not fit the scale in the screen' do
+      subject(:viewport) do
+        described_class.new(scale: 2, pixel_aspect: 1, crop_overscan: false, filter: Ruby::Nes::Frontends::Filter::CRT)
+      end
+
+      it 'is none' do
+        expect(viewport.filter_shown_in(width: 512, height: 480)).to eq(Ruby::Nes::Frontends::Filter::NONE)
+      end
+    end
+
+    context 'when the filter fits the scale in the screen' do
+      subject(:viewport) do
+        described_class.new(
+          scale: 2, pixel_aspect: 1, crop_overscan: false, filter: Ruby::Nes::Frontends::Filter::SCANLINES
+        )
+      end
+
+      it 'is that filter' do
+        expect(viewport.filter_shown_in(width: 512, height: 480)).to eq(Ruby::Nes::Frontends::Filter::SCANLINES)
       end
     end
   end

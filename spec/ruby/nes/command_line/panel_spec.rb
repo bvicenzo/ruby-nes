@@ -34,6 +34,7 @@ RSpec.describe Ruby::Nes::CommandLine::Panel do
           viewport:,
           fullscreen?: false,
           largest_scale: 4,
+          fullscreen_scale: 4,
           present: nil
         )
       end
@@ -57,6 +58,7 @@ RSpec.describe Ruby::Nes::CommandLine::Panel do
           viewport:,
           fullscreen?: false,
           largest_scale: 4,
+          fullscreen_scale: 4,
           present: nil,
           queue_audio: nil,
           menu_requested?: false
@@ -233,6 +235,7 @@ RSpec.describe Ruby::Nes::CommandLine::Panel do
           viewport:,
           fullscreen?: false,
           largest_scale: 4,
+          fullscreen_scale: 4,
           present: nil,
           menu_requested?: true
         )
@@ -292,7 +295,13 @@ RSpec.describe Ruby::Nes::CommandLine::Panel do
           screen.open(frontend)
 
           expect(Ruby::Nes::Frontends::Settings::Panel).to have_received(:new)
-            .with(volume:, viewport:, fullscreen: false, largest_scale: frontend.method(:largest_scale))
+            .with(
+              volume:,
+              viewport:,
+              fullscreen: false,
+              largest_scale: frontend.method(:largest_scale),
+              fullscreen_scale: frontend.method(:fullscreen_scale)
+            )
           expect(settings_file).to have_received(:save).with(
             an_object_having_attributes(
               keys: config.keys,

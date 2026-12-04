@@ -6,8 +6,9 @@ require 'ruby/nes/frontends/config'
 # '8:7', "exactly 8:7" (https://www.nesdev.org/wiki/Overscan), which must be quoted, since YAML reads an unquoted 8:7 as
 # a number; `crop_overscan`, true or false. Each defaults to Viewport::DEFAULT's (scale 3, square, the overscan shown).
 # `keep_awake`, true or false, keeps the screen awake while a game plays (plan 42, decision 4), true by default;
-# `fullscreen`, true or false, opens the window fullscreen (plan 43), false by default. A boolean's checks are
-# Config::Field.boolean's.
+# `fullscreen`, true or false, opens the window fullscreen (plan 43), false by default. `fit`, how the picture fills a
+# fullscreen window, and `filter`, what the shader does to it, by name (plan 44), default to aspect and none. A
+# boolean's checks are Config::Field.boolean's.
 RSpec.describe Ruby::Nes::Frontends::Config::Video do
   describe '.settings' do
     context 'when the section is absent' do
@@ -84,6 +85,40 @@ RSpec.describe Ruby::Nes::Frontends::Config::Video do
       it 'is the viewport with the overscan cropped' do
         expect(described_class.settings({ 'crop_overscan' => true }).fetch(:viewport))
           .to eq(Ruby::Nes::Frontends::Viewport::DEFAULT.with(crop_overscan: true))
+      end
+    end
+
+    context 'when the fit is not one of the names' do
+      it 'raises InvalidConfig' do
+        expect { described_class.settings({ 'fit' => 'fill' }) }
+          .to raise_error(
+            Ruby::Nes::Frontends::Config::InvalidConfig,
+            'video: fit takes aspect, integer or stretch, not "fill"'
+          )
+      end
+    end
+
+    context 'when the fit is integer' do
+      it 'is the viewport at a whole scale' do
+        expect(described_class.settings({ 'fit' => 'integer' }).fetch(:viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport::DEFAULT.with(fit: Ruby::Nes::Frontends::Fit::INTEGER))
+      end
+    end
+
+    context 'when the filter is not one of the names' do
+      it 'raises InvalidConfig' do
+        expect { described_class.settings({ 'filter' => 'blur' }) }
+          .to raise_error(
+            Ruby::Nes::Frontends::Config::InvalidConfig,
+            'video: filter takes none, scanlines or crt, not "blur"'
+          )
+      end
+    end
+
+    context 'when the filter is scanlines' do
+      it 'is the viewport with scanlines' do
+        expect(described_class.settings({ 'filter' => 'scanlines' }).fetch(:viewport))
+          .to eq(Ruby::Nes::Frontends::Viewport::DEFAULT.with(filter: Ruby::Nes::Frontends::Filter::SCANLINES))
       end
     end
 
@@ -170,6 +205,26 @@ RSpec.describe Ruby::Nes::Frontends::Config::Video do
 
       it 'is the crop' do
         expect(described_class.changes(config)).to eq({ 'crop_overscan' => true })
+      end
+    end
+
+    context 'when the picture is stretched' do
+      let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT.with(fit: Ruby::Nes::Frontends::Fit::STRETCH) }
+      let(:keep_awake) { true }
+      let(:fullscreen) { false }
+
+      it "is the fit's name" do
+        expect(described_class.changes(config)).to eq({ 'fit' => 'stretch' })
+      end
+    end
+
+    context 'when the picture is filtered' do
+      let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT.with(filter: Ruby::Nes::Frontends::Filter::CRT) }
+      let(:keep_awake) { true }
+      let(:fullscreen) { false }
+
+      it "is the filter's name" do
+        expect(described_class.changes(config)).to eq({ 'filter' => 'crt' })
       end
     end
 

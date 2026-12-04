@@ -9,13 +9,17 @@ module Ruby
         # https://www.nesdev.org/wiki/Overscan), which must be quoted, as YAML reads an unquoted 8:7 as a number (the
         # file the program writes quotes it); `crop_overscan`, true or false. Each defaults to Viewport::DEFAULT's.
         # `keep_awake`, true or false, keeps the screen awake while a game plays (plan 42, decision 4), true by default;
-        # `fullscreen`, true or false, opens the window fullscreen (plan 43), false by default. Off the hot path.
+        # `fullscreen`, true or false, opens the window fullscreen (plan 43), false by default. `fit`, how the picture
+        # fills a fullscreen window (Fit::NAMES), and `filter`, what the shader does to it (Filter::NAMES), default to
+        # Viewport::DEFAULT's (plan 44, decision 9). Off the hot path.
         module Video
           SCALE = 'scale'
           ASPECT = 'aspect'
           CROP_OVERSCAN = 'crop_overscan'
           KEEP_AWAKE = 'keep_awake'
           FULLSCREEN = 'fullscreen'
+          FIT = 'fit'
+          FILTER = 'filter'
           FIELDS = Fields.new(
             name: 'video',
             fields: {
@@ -31,7 +35,17 @@ module Ruby
               ),
               CROP_OVERSCAN => Field.boolean(default: Viewport::DEFAULT.crop_overscan),
               KEEP_AWAKE => Field.boolean(default: true),
-              FULLSCREEN => Field.boolean(default: false)
+              FULLSCREEN => Field.boolean(default: false),
+              FIT => Field.new(
+                default: Fit::NAMES.key(Viewport::DEFAULT.fit),
+                takes: 'aspect, integer or stretch',
+                accepts: ->(value) { Fit::NAMES.has_key?(value) }
+              ),
+              FILTER => Field.new(
+                default: Filter::NAMES.key(Viewport::DEFAULT.filter),
+                takes: 'none, scanlines or crt',
+                accepts: ->(value) { Filter::NAMES.has_key?(value) }
+              )
             }
           )
 
@@ -43,13 +57,15 @@ module Ruby
             viewport = Viewport.new(
               scale: values.fetch(SCALE),
               pixel_aspect: Viewport::PIXEL_ASPECTS.fetch(values.fetch(ASPECT)),
-              crop_overscan: values.fetch(CROP_OVERSCAN)
+              crop_overscan: values.fetch(CROP_OVERSCAN),
+              fit: Fit::NAMES.fetch(values.fetch(FIT)),
+              filter: Filter::NAMES.fetch(values.fetch(FILTER))
             )
             { viewport:, keep_awake: values.fetch(KEEP_AWAKE), fullscreen: values.fetch(FULLSCREEN) }
           end
 
           # The section to write for `config` (Frontends::Config): the settings that differ from the default, the pixel
-          # aspect by its name.
+          # aspect, the fit and the filter by their names.
           def self.changes(config)
             viewport = config.viewport
             FIELDS.changes(
@@ -57,7 +73,9 @@ module Ruby
               ASPECT => Viewport::PIXEL_ASPECTS.key(viewport.pixel_aspect),
               CROP_OVERSCAN => viewport.crop_overscan,
               KEEP_AWAKE => config.keep_awake,
-              FULLSCREEN => config.fullscreen
+              FULLSCREEN => config.fullscreen,
+              FIT => Fit::NAMES.key(viewport.fit),
+              FILTER => Filter::NAMES.key(viewport.filter)
             )
           end
         end

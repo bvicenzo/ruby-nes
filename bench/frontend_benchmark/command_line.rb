@@ -3,10 +3,11 @@
 require 'json'
 
 module FrontendBenchmark
-  # bench/frontends.rb: runs a ROM in the windowed backend asked for, through a probe that times each present and
-  # frame and pushes the test tone (at amplitude 0 without --tone, so the audio stream is fed either way), then prints
-  # the medians as one JSON line for `rake bench:frontends` to collect. The backend runs unpaced (plan 18), so the
-  # frames are timed without waiting. The window is closed however the run ends.
+  # bench/frontends.rb: runs a ROM in the windowed backend asked for, through a probe that times each present and frame
+  # and pushes the test tone (at amplitude 0 without --tone, so the audio stream is fed either way), then prints the
+  # medians as one JSON line for `rake bench:frontends` to collect, with the filter the picture was drawn through (plan
+  # 44). The backend runs unpaced (plan 18), so the frames are timed without waiting. The window is closed however the
+  # run ends.
   class CommandLine
     TONE_FREQUENCY = 440
 
@@ -18,8 +19,14 @@ module FrontendBenchmark
     def run
       options = Options.parse(@arguments)
       backend = Backends.load(options.backend)
+      filter = Ruby::Nes::Frontends::Filter::NAMES.fetch(options.filter)
       console = Ruby::Nes::Console.new(Ruby::Nes::Cartridge::Loader.from_file(options.rom_path))
-      frontend = backend.new(hidden: options.hidden, pacing: Unpaced, jit_name: CpuBenchmark::Configuration.current)
+      frontend = backend.new(
+        hidden: options.hidden,
+        pacing: Unpaced,
+        jit_name: CpuBenchmark::Configuration.current,
+        viewport: Ruby::Nes::Frontends::Viewport::DEFAULT.with(filter:)
+      )
       probe = Probe.new(
         frontend,
         audio: tone(options, backend),
@@ -43,6 +50,7 @@ module FrontendBenchmark
 
       {
         backend: options.backend,
+        filter: options.filter,
         configuration: CpuBenchmark::Configuration.current,
         frames: probe.present_seconds.size,
         present_milliseconds: Summary.new(probe.present_seconds).median_milliseconds,

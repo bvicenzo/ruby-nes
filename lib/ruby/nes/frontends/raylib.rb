@@ -202,12 +202,22 @@ module Ruby
         # decision 12); when raylib does not know the monitor's size (it says 0), UNKNOWN_MONITOR_SCALE, or the
         # viewport's own when larger, so the scale can still be turned up and the window never shrinks by itself.
         def largest_scale(viewport)
-          monitor = ::Raylib.GetCurrentMonitor
-          width = ::Raylib.GetMonitorWidth(monitor)
-          height = ::Raylib.GetMonitorHeight(monitor)
+          width, height = monitor_size
           return [viewport.scale, UNKNOWN_MONITOR_SCALE].max unless width.positive? && height.positive?
 
           viewport.largest_scale(width:, height:)
+        end
+
+        # The screen pixels per NES line `viewport` is drawn at in fullscreen, as its fit places it (plan 44, decision
+        # 8): in the screen the window fills when it is fullscreen, the size the picture is placed in; else in the
+        # current monitor, or, when raylib does not know its size, the largest scale offered for a window.
+        def fullscreen_scale(viewport)
+          return viewport.scale_in(width: ::Raylib.GetScreenWidth, height: ::Raylib.GetScreenHeight) if fullscreen?
+
+          width, height = monitor_size
+          return largest_scale(viewport) unless width.positive? && height.positive?
+
+          viewport.scale_in(width:, height:)
         end
 
         # Shows `message` over the picture for Notice::FRAMES_SHOWN frames.
@@ -252,12 +262,7 @@ module Ruby
         # of silence, tells the screen awake it presented a frame and whether the window has the focus, and waits for
         # the pacing.
         def present(frame_buffer)
-          ::Raylib.BeginDrawing
-          ::Raylib.ClearBackground(::Raylib::BLACK)
-          @picture.draw(frame_buffer, @display.source, @display.destination)
-          draw_overlay if @hotkeys.frame_rate_shown?
-          draw_notice
-          ::Raylib.EndDrawing
+          draw_frame(frame_buffer)
           read_presses
           @frame_rate.tick
           @notice.tick
@@ -285,6 +290,12 @@ module Ruby
         end
 
         private
+
+        # The current monitor's width and height, 0 when raylib does not know them.
+        def monitor_size
+          monitor = ::Raylib.GetCurrentMonitor
+          [::Raylib.GetMonitorWidth(monitor), ::Raylib.GetMonitorHeight(monitor)]
+        end
 
         def start_over
           @hotkeys.restart
@@ -337,6 +348,17 @@ module Ruby
 
           @audio_stream = stream
           @audio_pacing = AudioPacing.new(stream:, chunk_size: SAMPLES_PER_FRAME)
+        end
+
+        # The window cleared to black, the picture where the display places it, through the filter it shows, and the
+        # overlay and the notice over it.
+        def draw_frame(frame_buffer)
+          ::Raylib.BeginDrawing
+          ::Raylib.ClearBackground(::Raylib::BLACK)
+          @picture.draw(frame_buffer, @display.source, @display.destination, @display.filter)
+          draw_overlay if @hotkeys.frame_rate_shown?
+          draw_notice
+          ::Raylib.EndDrawing
         end
 
         def draw_overlay

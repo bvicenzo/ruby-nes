@@ -56,6 +56,8 @@ module Ruby
       #   (plan 41); Viewport::DEFAULT by default, with no window to change;
       # - `largest_scale(viewport)`: the largest scale at which a window of `viewport`'s pixel aspect and crop fits the
       #   monitor (plan 41, decision 12); the viewport's own by default, a frontend with no monitor offering no larger;
+      # - `fullscreen_scale(viewport)`: the screen pixels per NES line `viewport` is drawn at in fullscreen, as its fit
+      #   places it in the monitor (plan 44, decision 8); the viewport's own scale by default, with no monitor;
       # - `fullscreen?`, `fullscreen=(fullscreen)`: whether the window fills its monitor, set from the settings screen
       #   (plan 43); false by default, with no window to change;
       # - `close`: once the run ends, however it ends, releases what the frontend opened (a window, an audio device;
@@ -123,6 +125,8 @@ module Ruby
         end
 
         def largest_scale(viewport) = viewport.scale
+
+        def fullscreen_scale(viewport) = viewport.scale
 
         def fullscreen? = false
 

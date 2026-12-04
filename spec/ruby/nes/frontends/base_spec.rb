@@ -219,6 +219,14 @@ RSpec.describe Ruby::Nes::Frontends::Base do
     end
   end
 
+  describe '#fullscreen_scale' do
+    subject(:frontend) { described_class.new }
+
+    it "is the viewport's own scale" do
+      expect(frontend.fullscreen_scale(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 2))).to eq(2)
+    end
+  end
+
   describe '#fullscreen?' do
     subject(:frontend) { described_class.new }
 

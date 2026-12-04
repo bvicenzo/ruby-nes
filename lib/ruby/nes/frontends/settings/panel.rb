@@ -5,9 +5,9 @@ module Ruby
     module Frontends
       module Settings
         # The settings screen's state (plan 41, decision 4), told each frame the buttons pressed on controller 1
-        # (Screens::ButtonPresses): VOLUME, then the video rows (Settings::Video: SCALE, ASPECT, OVERSCAN and
-        # FULLSCREEN, plan 43), navigated as a menu's entries (Screens::Choices), the one in focus turned with left and
-        # right. The volume steps as the hotkeys step it (Frontends::Volume). It says what changed for
+        # (Screens::ButtonPresses): VOLUME, then the video rows (Settings::Video: SCALE, ASPECT, OVERSCAN, FULLSCREEN,
+        # plan 43, FIT and FILTER, plan 44), navigated as a menu's entries (Screens::Choices), the one in focus turned
+        # with left and right. The volume steps as the hotkeys step it (Frontends::Volume). It says what changed for
         # CommandLine::Panel to apply, and whether the player changed anything, so the file is written only then
         # (decision 11). Its picture is the controls screen's (Settings::Screen), without pages. Off the hot path: once
         # per menu frame.
@@ -27,10 +27,10 @@ module Ruby
           attr_accessor :volume
 
           # Starts from the window's `volume`, `viewport` and `fullscreen`; `largest_scale` gives the largest scale that
-          # fits the monitor for a viewport.
-          def initialize(volume:, viewport:, fullscreen:, largest_scale:)
+          # fits the monitor for a viewport, and `fullscreen_scale` the scale a viewport is drawn at in fullscreen.
+          def initialize(volume:, viewport:, fullscreen:, largest_scale:, fullscreen_scale:)
             @volume = volume
-            @video = Video.new(viewport:, fullscreen:, largest_scale:)
+            @video = Video.new(viewport:, fullscreen:, largest_scale:, fullscreen_scale:)
             @choices = Screens::Choices.new(entries: ENTRIES)
             @screen = Screen.new
             @changed = false

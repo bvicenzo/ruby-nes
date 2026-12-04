@@ -76,7 +76,7 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         allow(Raylib).to receive_messages(GetScreenWidth: 1920, GetScreenHeight: 1080)
       end
 
-      it 'fills its monitor, the cursor hidden, the picture centred at the largest scale', :aggregate_failures do
+      it "fills its monitor, the cursor hidden, the picture centred at the monitor's height", :aggregate_failures do
         frontend = Ruby::Nes::Frontends::Raylib.new(hidden: true, fullscreen: true)
         frontend.present(Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x16))
 
@@ -84,7 +84,7 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         expect(Raylib).to have_received(:ToggleBorderlessWindowed).once
         expect(Raylib).to have_received(:HideCursor)
         expect(picture).to have_received(:draw)
-          .with(anything, anything, having_attributes(x: 448.0, y: 60.0, width: 1024.0, height: 960.0))
+          .with(anything, anything, having_attributes(x: 384.0, y: 0.0, width: 1152.0, height: 1080.0), anything)
       ensure
         frontend&.close
       end
@@ -306,7 +306,7 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
       end
     end
 
-    # The monitor is 1920 × 1080: the picture at 4× is 1024 × 960, from (448, 60).
+    # The monitor is 1920 × 1080: the picture, its aspect kept, is 1152 × 1080, from (384, 0).
     context 'when the window is fullscreen' do
       subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, audio: false, fullscreen: true) }
 
@@ -328,8 +328,82 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
 
       it 'clears around the picture, the overlay and the notice at its corners', :aggregate_failures do
         expect(Raylib).to have_received(:ClearBackground).with(Raylib::BLACK)
-        expect(Raylib).to have_received(:DrawText).with(/ \| /, 448 + 8, 60 + 8, any_args)
-        expect(Raylib).to have_received(:DrawText).with('State 1 saved', 448 + 8, 60 + 960 - 8 - 20, any_args)
+        expect(Raylib).to have_received(:DrawText).with(/ \| /, 384 + 8, 0 + 8, any_args)
+        expect(Raylib).to have_received(:DrawText).with('State 1 saved', 384 + 8, 0 + 1080 - 8 - 20, any_args)
+      end
+    end
+
+    # The picture is a stand-in, to see what it is drawn with. CRT needs 3 screen pixels per NES line (Filter).
+    context "when the viewport's filter needs a larger scale than the window's" do
+      subject(:frontend) do
+        Ruby::Nes::Frontends::Raylib.new(
+          hidden: true,
+          audio: false,
+          viewport: Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 2, filter: Ruby::Nes::Frontends::Filter::CRT)
+        )
+      end
+
+      let(:picture) { instance_double(Ruby::Nes::Frontends::RaylibPicture, draw: nil, close: nil) }
+
+      before do
+        Ruby::Nes::Frontends::Raylib.load_library
+        allow(Ruby::Nes::Frontends::RaylibPicture).to receive(:new).and_return(picture)
+      end
+
+      after { frontend.close }
+
+      context 'but the window fills a monitor where it fits' do
+        before do
+          borderless_window = FakeBorderlessWindow.new
+          allow(Raylib).to receive(:ToggleBorderlessWindowed) { borderless_window.toggle }
+          allow(Raylib).to receive(:IsWindowState) { |flag| borderless_window.state?(flag) }
+          allow(Raylib).to receive(:HideCursor)
+          allow(Raylib).to receive(:ShowCursor)
+          allow(Raylib).to receive_messages(GetScreenWidth: 1920, GetScreenHeight: 1080)
+        end
+
+        it 'draws the picture through it' do
+          frontend.fullscreen = true
+          frontend.present(frame_buffer)
+
+          expect(picture).to have_received(:draw)
+            .with(frame_buffer, anything, anything, Ruby::Nes::Frontends::Filter::CRT)
+        end
+      end
+
+      context 'and the window is not fullscreen' do
+        it 'draws the picture unfiltered' do
+          frontend.present(frame_buffer)
+
+          expect(picture).to have_received(:draw)
+            .with(frame_buffer, anything, anything, Ruby::Nes::Frontends::Filter::NONE)
+        end
+      end
+    end
+
+    context "when the viewport's filter fits the window's scale" do
+      subject(:frontend) do
+        Ruby::Nes::Frontends::Raylib.new(
+          hidden: true,
+          audio: false,
+          viewport: Ruby::Nes::Frontends::Viewport::DEFAULT.with(filter: Ruby::Nes::Frontends::Filter::CRT)
+        )
+      end
+
+      let(:picture) { instance_double(Ruby::Nes::Frontends::RaylibPicture, draw: nil, close: nil) }
+
+      before do
+        Ruby::Nes::Frontends::Raylib.load_library
+        allow(Ruby::Nes::Frontends::RaylibPicture).to receive(:new).and_return(picture)
+      end
+
+      after { frontend.close }
+
+      it 'draws the picture through it' do
+        frontend.present(frame_buffer)
+
+        expect(picture).to have_received(:draw)
+          .with(frame_buffer, anything, anything, Ruby::Nes::Frontends::Filter::CRT)
       end
     end
 
@@ -765,14 +839,14 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
             expect(frontend).not_to be_fullscreen
             expect(Raylib).not_to have_received(:HideCursor)
             expect(picture).to have_received(:draw)
-              .with(anything, anything, having_attributes(x: 0.0, y: 0.0, width: 768.0, height: 720.0))
+              .with(anything, anything, having_attributes(x: 0.0, y: 0.0, width: 768.0, height: 720.0), anything)
           end
         end
 
         context 'and raylib fills it' do
           let(:borderless_window) { FakeBorderlessWindow.new }
 
-          it 'fills the monitor, the cursor hidden, the picture centred at the largest scale', :aggregate_failures do
+          it "fills the monitor, the cursor hidden, the picture centred at the monitor's height", :aggregate_failures do
             frontend.fullscreen = true
             frontend.present(frame_buffer)
 
@@ -780,7 +854,7 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
             expect(Raylib).to have_received(:ToggleBorderlessWindowed).once
             expect(Raylib).to have_received(:HideCursor)
             expect(picture).to have_received(:draw)
-              .with(anything, anything, having_attributes(x: 448.0, y: 60.0, width: 1024.0, height: 960.0))
+              .with(anything, anything, having_attributes(x: 384.0, y: 0.0, width: 1152.0, height: 1080.0), anything)
           end
         end
       end
@@ -799,7 +873,49 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
             expect(Raylib).to have_received(:ShowCursor)
             expect(Raylib).not_to have_received(:SetWindowSize)
             expect(picture).to have_received(:draw)
-              .with(anything, anything, having_attributes(x: 0.0, y: 0.0, width: 768.0, height: 720.0))
+              .with(anything, anything, having_attributes(x: 0.0, y: 0.0, width: 768.0, height: 720.0), anything)
+          end
+        end
+
+        context 'and only the fit and the filter changed meanwhile' do
+          let(:viewport) do
+            Ruby::Nes::Frontends::Viewport::DEFAULT.with(
+              fit: Ruby::Nes::Frontends::Fit::STRETCH, filter: Ruby::Nes::Frontends::Filter::SCANLINES
+            )
+          end
+
+          it 'returns to its size and place, resizing nothing', :aggregate_failures do
+            frontend.viewport = viewport
+            frontend.fullscreen = false
+
+            expect(Raylib).to have_received(:ToggleBorderlessWindowed).twice
+            expect(Raylib).not_to have_received(:SetWindowSize)
+          end
+        end
+
+        context "and the viewport's size changed and changed back meanwhile" do
+          let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT.with(pixel_aspect: Rational(8, 7)) }
+
+          it 'returns to its size and place, resizing nothing', :aggregate_failures do
+            frontend.viewport = viewport
+            frontend.viewport = Ruby::Nes::Frontends::Viewport::DEFAULT
+            frontend.fullscreen = false
+
+            expect(Raylib).to have_received(:ToggleBorderlessWindowed).twice
+            expect(Raylib).not_to have_received(:SetWindowSize)
+          end
+        end
+
+        context "but the viewport's size changed, then only its filter" do
+          let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: 1, crop_overscan: true) }
+
+          it 'resizes the window to it', :aggregate_failures do
+            frontend.viewport = viewport
+            frontend.viewport = viewport.with(filter: Ruby::Nes::Frontends::Filter::SCANLINES)
+            frontend.fullscreen = false
+
+            expect(Raylib).to have_received(:ToggleBorderlessWindowed).twice.ordered
+            expect(Raylib).to have_received(:SetWindowSize).with(512, 448).ordered
           end
         end
 
@@ -841,7 +957,11 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
       let(:fullscreen) { true }
       let(:borderless_window) { FakeBorderlessWindow.new }
       let(:picture) { instance_double(Ruby::Nes::Frontends::RaylibPicture, draw: nil, close: nil) }
-      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+      let(:viewport) do
+        Ruby::Nes::Frontends::Viewport.new(
+          scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true, fit: Ruby::Nes::Frontends::Fit::INTEGER
+        )
+      end
 
       before do
         allow(Ruby::Nes::Frontends::RaylibPicture).to receive(:new).and_return(picture)
@@ -852,14 +972,31 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
         allow(Raylib).to receive_messages(GetScreenWidth: 1920, GetScreenHeight: 1080)
       end
 
-      it 'places the picture in the screen at the new viewport, resizing nothing', :aggregate_failures do
+      it 'places the picture in the screen by the new viewport and its fit, resizing nothing', :aggregate_failures do
         frontend.viewport = viewport
         frontend.present(Array.new(Ruby::Nes::Ppu::Picture::WIDTH * Ruby::Nes::Ppu::Picture::HEIGHT, 0x16))
 
         expect(Raylib).not_to have_received(:SetWindowSize)
         expect(frontend.viewport).to eq(viewport)
         expect(picture).to have_received(:draw)
-          .with(anything, anything, having_attributes(x: 375.0, y: 92.0, width: 1170.0, height: 896.0))
+          .with(anything, anything, having_attributes(x: 375.0, y: 92.0, width: 1170.0, height: 896.0), anything)
+      end
+    end
+
+    context 'when the viewport changes but not its size' do
+      let(:fullscreen) { false }
+      let(:viewport) do
+        Ruby::Nes::Frontends::Viewport::DEFAULT.with(
+          fit: Ruby::Nes::Frontends::Fit::INTEGER, filter: Ruby::Nes::Frontends::Filter::CRT
+        )
+      end
+
+      it 'neither resizes nor moves the window', :aggregate_failures do
+        frontend.viewport = viewport
+
+        expect(Raylib).not_to have_received(:SetWindowSize)
+        expect(Raylib).not_to have_received(:SetWindowPosition)
+        expect(frontend.viewport).to eq(viewport)
       end
     end
 
@@ -930,6 +1067,66 @@ RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/front
 
       it 'is the largest scale whose window fits the monitor' do
         expect(frontend.largest_scale(Ruby::Nes::Frontends::Viewport::DEFAULT)).to eq(4)
+      end
+    end
+  end
+
+  describe '#fullscreen_scale' do
+    subject(:frontend) { Ruby::Nes::Frontends::Raylib.new(hidden: true, audio: false, fullscreen:) }
+
+    after { frontend.close }
+
+    # A scaled desktop: raylib gives the monitor's size in its own pixels, 3840 × 2160, and the screen the window fills
+    # in the desktop's, 1920 × 1080. The default viewport keeps its aspect.
+    context 'when the window is fullscreen' do
+      let(:fullscreen) { true }
+
+      before do
+        Ruby::Nes::Frontends::Raylib.load_library
+        borderless_window = FakeBorderlessWindow.new
+        allow(Raylib).to receive(:ToggleBorderlessWindowed) { borderless_window.toggle }
+        allow(Raylib).to receive(:IsWindowState) { |flag| borderless_window.state?(flag) }
+        allow(Raylib).to receive(:HideCursor)
+        allow(Raylib).to receive(:ShowCursor)
+        allow(Raylib).to receive_messages(
+          GetCurrentMonitor: 0,
+          GetMonitorWidth: 3840,
+          GetMonitorHeight: 2160,
+          GetScreenWidth: 1920,
+          GetScreenHeight: 1080
+        )
+      end
+
+      it 'is the scale its fit draws it at in the screen' do
+        expect(frontend.fullscreen_scale(Ruby::Nes::Frontends::Viewport::DEFAULT)).to eq(Rational(9, 2))
+      end
+    end
+
+    context 'when the window is not fullscreen' do
+      let(:fullscreen) { false }
+
+      context "and raylib does not know the monitor's size" do
+        before do
+          frontend
+          allow(Raylib).to receive_messages(GetCurrentMonitor: 0, GetMonitorWidth: 0, GetMonitorHeight: 0)
+        end
+
+        it 'is the largest scale it offers for a window' do
+          expect(frontend.fullscreen_scale(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 2)))
+            .to eq(Ruby::Nes::Frontends::Raylib::UNKNOWN_MONITOR_SCALE)
+        end
+      end
+
+      # The default viewport keeps its aspect: 1080 lines over 240.
+      context "and raylib knows the monitor's size" do
+        before do
+          frontend
+          allow(Raylib).to receive_messages(GetCurrentMonitor: 0, GetMonitorWidth: 1920, GetMonitorHeight: 1080)
+        end
+
+        it 'is the scale its fit draws it at in the monitor' do
+          expect(frontend.fullscreen_scale(Ruby::Nes::Frontends::Viewport::DEFAULT)).to eq(Rational(9, 2))
+        end
       end
     end
   end

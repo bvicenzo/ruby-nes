@@ -7,14 +7,15 @@ module Ruby
         # The picture of the controls screen (plan 40, decision 7) and of the settings screen (plan 41), an NES frame of
         # palette indices on the 8 × 8 grid, as the other menus' (plan 38), within lines 8-231
         # (https://www.nesdev.org/wiki/Overscan): the title, the pages' tabs when the screen has pages, a row per entry
-        # (its label, its value, the cursor on the focus, grey when it cannot be changed), two rows of messages and two
-        # rows of hints. One frame buffer for the life of the screen, composed again on each call. Off the hot path:
-        # once per menu frame.
+        # (its label, its value, the cursor on the focus, grey when it cannot be changed or does not show now), two rows
+        # of messages and two rows of hints. One frame buffer for the life of the screen, composed again on each call.
+        # Off the hot path: once per menu frame.
         class Screen
           include Screens::Colours
 
           # An entry's row: its label, its value's text (the controls' inputs, Settings::InputNames, or a setting's
-          # value) and whether it can be changed.
+          # value) and whether it is available: false when it cannot be changed (SCALE in fullscreen) or does not show
+          # now (FIT in a window, FILTER below the scale it needs, plan 44).
           Row = Data.define(:label, :value, :available)
 
           TITLE_ROW = 1

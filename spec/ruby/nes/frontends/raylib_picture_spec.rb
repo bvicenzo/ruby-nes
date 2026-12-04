@@ -63,76 +63,179 @@ RSpec.describe 'Ruby::Nes::Frontends::RaylibPicture', frontend_library: 'ruby/ne
       RaylibCanvas.close
     end
 
-    # Frames of 256 × 240 pixels (Ppu::Picture), whose values wrap at the palette's 512 colours.
-    context 'when the source is the whole frame' do
-      let(:source) { Raylib::Rectangle.create(0, 0, 256, 240) }
+    context 'when the filter is none' do
+      let(:filter) { Ruby::Nes::Frontends::Filter::NONE }
 
-      context 'and the destination is the same size' do
-        let(:destination) { Raylib::Rectangle.create(0, 0, 256, 240) }
+      # Frames of 256 × 240 pixels (Ppu::Picture), whose values wrap at the palette's 512 colours.
+      context 'and the source is the whole frame' do
+        let(:source) { Raylib::Rectangle.create(0, 0, 256, 240) }
 
-        context 'and the pixels are 0-255' do
-          let(:frame_buffer) { Array.new(256 * 240) { |position| position % 256 } }
+        context 'and the destination is the same size' do
+          let(:destination) { Raylib::Rectangle.create(0, 0, 256, 240) }
 
-          it 'draws each pixel in the colour Palette.rgb gives it' do
-            drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination) }
+          context 'and the pixels are 0-255' do
+            let(:frame_buffer) { Array.new(256 * 240) { |position| position % 256 } }
 
-            expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+            it 'draws each pixel in the colour Palette.rgb gives it' do
+              drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination, filter) }
+
+              expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+            end
+          end
+
+          context 'and the pixels are 256-511' do
+            let(:frame_buffer) { Array.new(256 * 240) { |position| 256 + (position % 256) } }
+
+            it 'draws each pixel in the colour Palette.rgb gives it' do
+              drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination, filter) }
+
+              expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+            end
+          end
+
+          context 'and another frame was drawn before' do
+            let(:earlier_frame_buffer) { Array.new(256 * 240, 0x16) }
+            let(:frame_buffer) { Array.new(256 * 240, 0x2A) }
+
+            before { RaylibCanvas.rgb(256, 240) { picture.draw(earlier_frame_buffer, source, destination, filter) } }
+
+            it "draws the new frame's colours" do
+              drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination, filter) }
+
+              expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+            end
           end
         end
 
-        context 'and the pixels are 256-511' do
-          let(:frame_buffer) { Array.new(256 * 240) { |position| 256 + (position % 256) } }
-
-          it 'draws each pixel in the colour Palette.rgb gives it' do
-            drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination) }
-
-            expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+        # Each pixel's value is its column plus its row; at twice the size, the drawn pixel (x, y) is the frame's pixel
+        # (x / 2, y / 2).
+        context 'and the destination is larger' do
+          let(:destination) { Raylib::Rectangle.create(0, 0, 512, 480) }
+          let(:frame_buffer) { Array.new(256 * 240) { |position| ((position % 256) + (position / 256)) % 512 } }
+          let(:doubled_frame_buffer) do
+            Array.new(512 * 480) { |position| (((position % 512) / 2) + (position / 512 / 2)) % 512 }
           end
-        end
 
-        context 'and another frame was drawn before' do
-          let(:earlier_frame_buffer) { Array.new(256 * 240, 0x16) }
-          let(:frame_buffer) { Array.new(256 * 240, 0x2A) }
+          it 'draws each pixel as a block of its colour' do
+            drawn = RaylibCanvas.rgb(512, 480) { picture.draw(frame_buffer, source, destination, filter) }
 
-          before { RaylibCanvas.rgb(256, 240) { picture.draw(earlier_frame_buffer, source, destination) } }
-
-          it "draws the new frame's colours" do
-            drawn = RaylibCanvas.rgb(256, 240) { picture.draw(frame_buffer, source, destination) }
-
-            expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(frame_buffer))
+            expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(doubled_frame_buffer))
           end
         end
       end
 
-      # Each pixel's value is its column plus its row; at twice the size, the drawn pixel (x, y) is the frame's pixel
-      # (x / 2, y / 2).
-      context 'and the destination is larger' do
-        let(:destination) { Raylib::Rectangle.create(0, 0, 512, 480) }
+      # The viewport's overscan crop (Frontends::Viewport): rows 8-231, 224 rows. Each pixel's value is its column plus
+      # its row.
+      context 'and the source is part of the frame' do
+        let(:source) { Raylib::Rectangle.create(0, 8, 256, 224) }
+        let(:destination) { Raylib::Rectangle.create(0, 0, 256, 224) }
         let(:frame_buffer) { Array.new(256 * 240) { |position| ((position % 256) + (position / 256)) % 512 } }
-        let(:doubled_frame_buffer) do
-          Array.new(512 * 480) { |position| (((position % 512) / 2) + (position / 512 / 2)) % 512 }
+        let(:cropped_frame_buffer) do
+          Array.new(256 * 224) { |position| ((position % 256) + (position / 256) + 8) % 512 }
         end
 
-        it 'draws each pixel as a block of its colour' do
-          drawn = RaylibCanvas.rgb(512, 480) { picture.draw(frame_buffer, source, destination) }
+        it 'draws only that part' do
+          drawn = RaylibCanvas.rgb(256, 224) { picture.draw(frame_buffer, source, destination, filter) }
 
-          expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(doubled_frame_buffer))
+          expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(cropped_frame_buffer))
         end
       end
     end
 
-    # The viewport's overscan crop (Frontends::Viewport): rows 8-231, 224 rows. Each pixel's value is its column plus
-    # its row.
-    context 'when the source is part of the frame' do
-      let(:source) { Raylib::Rectangle.create(0, 8, 256, 224) }
-      let(:destination) { Raylib::Rectangle.create(0, 0, 256, 224) }
-      let(:frame_buffer) { Array.new(256 * 240) { |position| ((position % 256) + (position / 256)) % 512 } }
-      let(:cropped_frame_buffer) { Array.new(256 * 224) { |position| ((position % 256) + (position / 256) + 8) % 512 } }
+    # A frame of one colour, 0x16 (a red), drawn at three times its size: each NES line is three screen rows.
+    context 'when the filter is scanlines' do
+      let(:filter) { Ruby::Nes::Frontends::Filter::SCANLINES }
+      let(:source) { Raylib::Rectangle.create(0, 0, 256, 240) }
+      let(:frame_buffer) { Array.new(256 * 240, 0x16) }
+      let(:plain_row) { Ruby::Nes::Frontends::Palette.rgb([0x16]) * 768 }
 
-      it 'draws only that part' do
-        drawn = RaylibCanvas.rgb(256, 224) { picture.draw(frame_buffer, source, destination) }
+      context 'and the destination is three times the source' do
+        let(:destination) { Raylib::Rectangle.create(0, 0, 768, 720) }
 
-        expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(cropped_frame_buffer))
+        it 'darkens the bottom of each NES line only', :aggregate_failures do
+          drawn = RaylibCanvas.rgb(768, 720) { picture.draw(frame_buffer, source, destination, filter) }
+          rows = drawn.bytes.each_slice(768 * 3).map { it.pack('C*') }
+
+          expect(rows.each_slice(3).map { it.take(2) }.uniq).to eq([[plain_row, plain_row]])
+          expect(rows.each_slice(3).map(&:last).uniq.size).to eq(1)
+          expect(rows[2].bytes.zip(plain_row.bytes)).to all(satisfy { |drawn, plain| drawn <= plain })
+          expect(rows[2]).not_to eq(plain_row)
+        end
+      end
+
+      # 4.5 screen rows per NES line: lines of 4 and 5 rows by turns.
+      context 'and the scale is not whole' do
+        let(:destination) { Raylib::Rectangle.create(0, 0, 768, 1080) }
+
+        it 'darkens one band per NES line' do
+          drawn = RaylibCanvas.rgb(768, 1080) { picture.draw(frame_buffer, source, destination, filter) }
+          rows = drawn.bytes.each_slice(768 * 3).map { it.pack('C*') }
+
+          expect(rows.map { it != plain_row }.chunk_while { |row, next_row| row == next_row }.count(&:first))
+            .to eq(240)
+        end
+      end
+    end
+
+    # Drawn at three times its size: each NES pixel is three screen columns, a triad of the mask.
+    context 'when the filter is CRT' do
+      let(:filter) { Ruby::Nes::Frontends::Filter::CRT }
+      let(:source) { Raylib::Rectangle.create(0, 0, 256, 240) }
+      let(:destination) { Raylib::Rectangle.create(0, 0, 768, 720) }
+
+      # 0x30, white.
+      context 'and the frame is one colour' do
+        let(:frame_buffer) { Array.new(256 * 240, 0x30) }
+
+        it 'tints each of three screen columns towards red, green and blue', :aggregate_failures do
+          drawn = RaylibCanvas.rgb(768, 720) { picture.draw(frame_buffer, source, destination, filter) }
+          red, green, blue = drawn.bytes.each_slice(3).first(3)
+
+          expect(red.first).to be > red.drop(1).max
+          expect(green[1]).to be > [green.first, green.last].max
+          expect(blue.last).to be > blue.take(2).max
+        end
+
+        # The first column of the first NES line: its top screen row, then its bottom one.
+        it 'darkens the bottom of each NES line' do
+          drawn = RaylibCanvas.rgb(768, 720) { picture.draw(frame_buffer, source, destination, filter) }
+          top, bottom = [0, 2].map { |row| drawn.byteslice(row * 768 * 3, 3).bytes.sum }
+
+          expect(bottom).to be < top
+        end
+      end
+
+      # Column 100 white (0x30) in a black (0x0F) frame: column 99 is black, beside it.
+      context "and a pixel's neighbour is another colour" do
+        let(:frame_buffer) { (([0x0F] * 100) + [0x30] + ([0x0F] * 155)) * 240 }
+
+        it 'bleeds a little of it' do
+          drawn = RaylibCanvas.rgb(768, 720) { picture.draw(frame_buffer, source, destination, filter) }
+          beside_white = drawn.byteslice(99 * 3 * 3, 3 * 3).bytes
+
+          expect(beside_white.sum).to be > 0
+        end
+      end
+    end
+
+    context 'when the filter changed since the last frame' do
+      let(:source) { Raylib::Rectangle.create(0, 0, 256, 240) }
+      let(:destination) { Raylib::Rectangle.create(0, 0, 768, 720) }
+      let(:frame_buffer) { Array.new(256 * 240, 0x16) }
+      let(:tripled_frame_buffer) { Array.new(768 * 720, 0x16) }
+
+      before do
+        RaylibCanvas.rgb(768, 720) do
+          picture.draw(frame_buffer, source, destination, Ruby::Nes::Frontends::Filter::SCANLINES)
+        end
+      end
+
+      it 'draws the new one' do
+        drawn = RaylibCanvas.rgb(768, 720) do
+          picture.draw(frame_buffer, source, destination, Ruby::Nes::Frontends::Filter::NONE)
+        end
+
+        expect(drawn).to eq(Ruby::Nes::Frontends::Palette.rgb(tripled_frame_buffer))
       end
     end
   end

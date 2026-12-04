@@ -7,7 +7,9 @@ require 'ruby/nes/frontends/settings'
 # volume steps as the hotkeys step it. Its picture is the controls screen's, without pages.
 RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
   describe '#tick' do
-    subject(:panel) { described_class.new(volume:, viewport:, fullscreen: false, largest_scale:) }
+    subject(:panel) do
+      described_class.new(volume:, viewport:, fullscreen: false, largest_scale:, fullscreen_scale: largest_scale)
+    end
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
     let(:square) { Ruby::Nes::Frontends::Viewport.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
@@ -113,7 +115,11 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
   describe '#volume=' do
     subject(:panel) do
       described_class.new(
-        volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, fullscreen: false, largest_scale: ->(_viewport) { 3 }
+        volume: Ruby::Nes::Frontends::Volume::FULL,
+        viewport:,
+        fullscreen: false,
+        largest_scale: ->(_viewport) { 3 },
+        fullscreen_scale: ->(_viewport) { 3 }
       )
     end
 
@@ -143,7 +149,8 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
         volume: Ruby::Nes::Frontends::Volume::FULL,
         viewport: Ruby::Nes::Frontends::Viewport::DEFAULT,
         fullscreen: false,
-        largest_scale: ->(_viewport) { 4 }
+        largest_scale: ->(_viewport) { 4 },
+        fullscreen_scale: ->(_viewport) { 4 }
       )
     end
 
@@ -160,7 +167,11 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
   describe '#changed?' do
     subject(:panel) do
       described_class.new(
-        volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, fullscreen: false, largest_scale: ->(_viewport) { 3 }
+        volume: Ruby::Nes::Frontends::Volume::FULL,
+        viewport:,
+        fullscreen: false,
+        largest_scale: ->(_viewport) { 3 },
+        fullscreen_scale: ->(_viewport) { 3 }
       )
     end
 
@@ -227,7 +238,13 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
 
   describe '#picture' do
     subject(:panel) do
-      described_class.new(volume:, viewport: Ruby::Nes::Frontends::Viewport::DEFAULT, fullscreen: false, largest_scale:)
+      described_class.new(
+        volume:,
+        viewport: Ruby::Nes::Frontends::Viewport::DEFAULT,
+        fullscreen: false,
+        largest_scale:,
+        fullscreen_scale: largest_scale
+      )
     end
 
     let(:largest_scale) { ->(_viewport) { 4 } }

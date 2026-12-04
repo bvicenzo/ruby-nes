@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require_relative 'filter'
+require_relative 'fit'
+
 module Ruby
   module Nes
     module Frontends
@@ -8,10 +11,16 @@ module Ruby
       # overscan cropped, only "lines 8 to 231", as "Emulators and LCD HDTVs tend to use"
       # (https://www.nesdev.org/wiki/Overscan). `pixel_aspect` is a pixel's width over its height (1, or
       # Rational(8, 7)). The settings screen changes it while the window runs (plan 41), never offering a scale the
-      # monitor does not fit. Off the hot path: built when the window opens or the player changes it.
-      Viewport = Data.define(:scale, :pixel_aspect, :crop_overscan)
+      # monitor does not fit. `fit` is how the picture fills a larger screen (Frontends::Fit, plan 44) and `filter`
+      # what the shader does to it (Frontends::Filter), so the settings screen and the config file change them as they
+      # change the rest of the viewport (plan 44, decision 9). Off the hot path: built when the window opens or the
+      # player changes it.
+      Viewport = Data.define(:scale, :pixel_aspect, :crop_overscan, :fit, :filter)
 
       class Viewport
+        # `fit` and `filter` default to the picture's aspect kept and no filter.
+        def initialize(scale:, pixel_aspect:, crop_overscan:, fit: Fit::ASPECT, filter: Filter::NONE) = super
+
         # A rectangle of the frame, or of the screen the picture is drawn on, in pixels from its top left corner.
         Rectangle = Data.define(:x, :y, :width, :height)
 
@@ -41,18 +50,26 @@ module Ruby
           scale
         end
 
-        # Where the picture is drawn on a screen of `width` × `height` (a window's or a monitor's, in screen pixels,
-        # plan 43, decision 2): at the largest scale that fits it, centred, the space left split evenly either side; at
-        # MINIMUM_SCALE, overflowing evenly, when not even that one fits. A screen of this viewport's own size is
-        # filled.
+        # Where the picture is drawn on a screen of `width` × `height` (a window's or a monitor's, in screen pixels): at
+        # the size its fit gives (plan 44), centred, the space left split evenly either side, the odd pixel to the right
+        # or below; overflowing evenly when larger than the screen. A screen of this viewport's own size is filled.
         def placed_in(width:, height:)
-          placed = with(scale: largest_scale(width:, height:))
+          placed_width, placed_height = fit.size_in(self, width:, height:)
           Rectangle.new(
-            x: (width - placed.width) / 2,
-            y: (height - placed.height) / 2,
-            width: placed.width,
-            height: placed.height
+            x: (width - placed_width) / 2,
+            y: (height - placed_height) / 2,
+            width: placed_width,
+            height: placed_height
           )
+        end
+
+        # The screen pixels per NES line the picture is drawn at on a screen of `width` × `height`, a Rational.
+        def scale_in(width:, height:) = Rational(placed_in(width:, height:).height, source.height)
+
+        # The filter drawn on a screen of `width` × `height`: the viewport's own when it fits the scale there, else
+        # Filter::NONE, the viewport's own kept for when the scale grows (plan 44, decision 6).
+        def filter_shown_in(width:, height:)
+          filter.drawable_at?(scale_in(width:, height:)) ? filter : Filter::NONE
         end
 
         # The viewport at its scale, or at `largest_scale` (what fits the monitor) when its own is larger.

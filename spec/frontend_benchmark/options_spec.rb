@@ -4,7 +4,7 @@ require_relative '../../bench/frontend_benchmark'
 
 # The arguments of bench/frontends.rb (plan 17, decision 2): one ROM, the backend to run it in, and how: a number of
 # frames, at least 2 so that one frame time is measured (otherwise until the window closes), the test tone, a hidden
-# window (for specs).
+# window (for specs), the filter the picture is drawn through (plan 44, decision 14).
 RSpec.describe FrontendBenchmark::Options do
   describe '.parse' do
     context 'when an option is invalid' do
@@ -13,6 +13,14 @@ RSpec.describe FrontendBenchmark::Options do
 
         it 'raises InvalidArgument' do
           expect { described_class.parse(arguments) }.to raise_error(OptionParser::InvalidArgument, /gosu/)
+        end
+      end
+
+      context 'and it names an unknown filter' do
+        let(:arguments) { %w[game.nes --backend raylib --filter blur] }
+
+        it 'raises InvalidArgument' do
+          expect { described_class.parse(arguments) }.to raise_error(OptionParser::InvalidArgument, /blur/)
         end
       end
 
@@ -55,13 +63,14 @@ RSpec.describe FrontendBenchmark::Options do
           context 'and nothing else' do
             let(:arguments) { %w[game.nes --backend raylib] }
 
-            it 'runs until the window closes, silent and visible' do
+            it 'runs until the window closes, silent, visible and unfiltered' do
               expect(described_class.parse(arguments)).to have_attributes(
                 rom_path: 'game.nes',
                 backend: 'raylib',
                 frames: nil,
                 tone_amplitude: 0,
-                hidden: false
+                hidden: false,
+                filter: 'none'
               )
             end
           end
@@ -79,6 +88,14 @@ RSpec.describe FrontendBenchmark::Options do
 
             it 'plays the tone' do
               expect(described_class.parse(arguments).tone_amplitude).to eq(8_000)
+            end
+          end
+
+          context 'and --filter' do
+            let(:arguments) { %w[game.nes --backend raylib --filter crt] }
+
+            it 'draws through that filter' do
+              expect(described_class.parse(arguments).filter).to eq('crt')
             end
           end
 
