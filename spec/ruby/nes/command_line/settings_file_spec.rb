@@ -95,8 +95,12 @@ RSpec.describe Ruby::Nes::CommandLine::SettingsFile do
 
     after { FileUtils.remove_entry(directory) }
 
-    context "when the window's volume is the config's" do
-      let(:frontend) { instance_double(Ruby::Nes::Frontends::Base, volume: Ruby::Nes::Frontends::Volume.new(level: 7)) }
+    context "when the window's volume and fullscreen are the config's" do
+      let(:frontend) do
+        instance_double(
+          Ruby::Nes::Frontends::Base, volume: Ruby::Nes::Frontends::Volume.new(level: 7), fullscreen?: false
+        )
+      end
 
       it 'writes nothing' do
         settings_file.close(frontend)
@@ -107,7 +111,12 @@ RSpec.describe Ruby::Nes::CommandLine::SettingsFile do
 
     context "when the window's volume differs" do
       let(:frontend) do
-        instance_double(Ruby::Nes::Frontends::Base, volume: Ruby::Nes::Frontends::Volume.new(level: 3), notify: nil)
+        instance_double(
+          Ruby::Nes::Frontends::Base,
+          volume: Ruby::Nes::Frontends::Volume.new(level: 3),
+          fullscreen?: false,
+          notify: nil
+        )
       end
 
       context 'but the file cannot be written' do
@@ -130,6 +139,21 @@ RSpec.describe Ruby::Nes::CommandLine::SettingsFile do
           expect(Ruby::Nes::Frontends::Config.parse(File.read(config_path)).volume)
             .to eq(Ruby::Nes::Frontends::Volume.new(level: 3))
         end
+      end
+    end
+
+    # Plan 43, decision 11: the fullscreen hotkey's toggle is kept as the volume is.
+    context "when the window's fullscreen differs" do
+      let(:frontend) do
+        instance_double(
+          Ruby::Nes::Frontends::Base, volume: Ruby::Nes::Frontends::Volume.new(level: 7), fullscreen?: true
+        )
+      end
+
+      it 'writes it to the file' do
+        settings_file.close(frontend)
+
+        expect(Ruby::Nes::Frontends::Config.parse(File.read(config_path)).fullscreen).to be(true)
       end
     end
   end

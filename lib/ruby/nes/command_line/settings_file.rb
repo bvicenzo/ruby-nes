@@ -5,9 +5,9 @@ module Ruby
     class CommandLine
       # The window's config and the file it came from (plan 41, out of CommandLine::Controls): what the controls screen
       # and the settings screen start from and write as they are left (plan 40, decision 6), and the volume the window
-      # plays at, written as it closes (plan 41, decision 6). A config is written only when its text differs from the
-      # text last written (CommandLine::ConfigFile); one that could not be is tried again on the next write, the screens
-      # starting from it either way. Off the hot path.
+      # plays at and its fullscreen, written as it closes (plan 41, decision 6; plan 43, decision 11). A config is
+      # written only when its text differs from the text last written (CommandLine::ConfigFile); one that could not be
+      # is tried again on the next write, the screens starting from it either way. Off the hot path.
       class SettingsFile
         # The window's Frontends::Config as last saved.
         attr_reader :config
@@ -35,10 +35,10 @@ module Ruby
           warn(error)
         end
 
-        # As the window closes: the volume `frontend` plays at becomes the config's, written when it changed; a failure
-        # is said on the error output alone.
+        # As the window closes: the volume `frontend` plays at and whether it is fullscreen (plan 43, decision 11)
+        # become the config's, written when they changed; a failure is said on the error output alone.
         def close(frontend)
-          @config = @config.with(volume: frontend.volume)
+          @config = @config.with(volume: frontend.volume, fullscreen: frontend.fullscreen?)
           write if changed?
         rescue SystemCallError => error
           warn(error)

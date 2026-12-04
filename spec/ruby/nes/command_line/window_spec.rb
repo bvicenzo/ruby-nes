@@ -102,7 +102,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
             context 'but the game fails' do
               let(:open_window) { instance_double(Proc, call: frontend) }
               let(:frontend) do
-                instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+                instance_double(
+                  Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+                )
               end
               let(:console) { instance_double(Ruby::Nes::Console) }
               let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, close: nil) }
@@ -123,7 +125,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
             context 'but the game cannot write its battery save as it closes' do
               let(:open_window) { instance_double(Proc, call: frontend) }
               let(:frontend) do
-                instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+                instance_double(
+                  Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+                )
               end
               let(:console) { instance_double(Ruby::Nes::Console) }
               let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil) }
@@ -145,7 +149,10 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                 let(:open_window) { instance_double(Proc, call: frontend) }
                 let(:frontend) do
                   instance_double(
-                    Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 2)
+                    Ruby::Nes::Frontends::Base,
+                    close: nil,
+                    fullscreen?: false,
+                    volume: Ruby::Nes::Frontends::Volume.new(level: 2)
                   )
                 end
                 let(:console) { instance_double(Ruby::Nes::Console) }
@@ -167,7 +174,10 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                 let(:open_window) { instance_double(Proc, call: frontend) }
                 let(:frontend) do
                   instance_double(
-                    Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 4)
+                    Ruby::Nes::Frontends::Base,
+                    close: nil,
+                    fullscreen?: false,
+                    volume: Ruby::Nes::Frontends::Volume.new(level: 4)
                   )
                 end
                 let(:console) { instance_double(Ruby::Nes::Console) }
@@ -175,7 +185,8 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
 
                 before do
                   config = "keys:\n  pause: space\ngamepad:\n  a: right_trigger_1\ngamepad_mappings: 0300,Pad\n" \
-                           "video:\n  scale: 4\n  crop_overscan: true\n  keep_awake: false\naudio:\n  volume: 40\n"
+                           "video:\n  scale: 4\n  crop_overscan: true\n  keep_awake: false\n  fullscreen: true\n" \
+                           "audio:\n  volume: 40\n"
                   File.write(config_path, config)
                   allow(Ruby::Nes::CommandLine::Game).to receive(:new).and_return(game)
                   allow(Ruby::Nes::Frontends::IdleInhibitors).to receive(:for).and_call_original
@@ -184,12 +195,13 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
                 end
 
                 # The command line's scale and aspect win over the file's; the file's crop holds (plan 41, decision 7).
-                it 'opens it with the inputs, the viewport, the volume, the JIT, the audio and the screen awake' do
+                it 'opens it with the inputs, the video, the volume, the JIT, the audio and the screen awake' do
                   expect(open_window).to have_received(:call).with(
                     keys: a_hash_including(pause: ['space'], a: ['x']),
                     gamepad_buttons: a_hash_including(a: ['right_trigger_1'], start: ['middle_right']),
                     gamepad_mappings: '0300,Pad',
                     viewport: an_object_having_attributes(width: 585, height: 448),
+                    fullscreen: true,
                     volume: Ruby::Nes::Frontends::Volume.new(level: 4),
                     jit_name: 'zjit',
                     audio: true,
@@ -239,7 +251,12 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
               context 'and an action is left without a key' do
                 let(:open_window) { instance_double(Proc, call: frontend) }
                 let(:frontend) do
-                  instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+                  instance_double(
+                    Ruby::Nes::Frontends::Base,
+                    close: nil,
+                    fullscreen?: false,
+                    volume: Ruby::Nes::Frontends::Volume::FULL
+                  )
                 end
                 let(:console) { instance_double(Ruby::Nes::Console) }
                 let(:game) { instance_double(Ruby::Nes::CommandLine::Game, load: nil, play: nil, close: nil) }
@@ -314,7 +331,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
         context 'but the browser fails' do
           let(:open_window) { instance_double(Proc, call: frontend) }
           let(:frontend) do
-            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+            instance_double(
+              Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+            )
           end
           let(:options) { Ruby::Nes::CommandLine::Options.parse([directory, '--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser) }
@@ -334,7 +353,12 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
         context "and the window's volume was changed" do
           let(:open_window) { instance_double(Proc, call: frontend) }
           let(:frontend) do
-            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume.new(level: 5))
+            instance_double(
+              Ruby::Nes::Frontends::Base,
+              close: nil,
+              fullscreen?: false,
+              volume: Ruby::Nes::Frontends::Volume.new(level: 5)
+            )
           end
           let(:options) { Ruby::Nes::CommandLine::Options.parse([directory, '--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
@@ -355,7 +379,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
         context 'and the command line names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
           let(:frontend) do
-            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+            instance_double(
+              Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+            )
           end
           let(:folder) { File.join(directory, 'games') }
           let(:options) { Ruby::Nes::CommandLine::Options.parse([folder, '--config', config_path, '--no-audio']) }
@@ -393,7 +419,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
         context 'and only the config names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
           let(:frontend) do
-            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+            instance_double(
+              Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+            )
           end
           let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }
@@ -414,7 +442,9 @@ RSpec.describe Ruby::Nes::CommandLine::Window do
         context 'and neither names it' do
           let(:open_window) { instance_double(Proc, call: frontend) }
           let(:frontend) do
-            instance_double(Ruby::Nes::Frontends::Base, close: nil, volume: Ruby::Nes::Frontends::Volume::FULL)
+            instance_double(
+              Ruby::Nes::Frontends::Base, close: nil, fullscreen?: false, volume: Ruby::Nes::Frontends::Volume::FULL
+            )
           end
           let(:options) { Ruby::Nes::CommandLine::Options.parse(['--config', config_path]) }
           let(:browser) { instance_double(Ruby::Nes::CommandLine::Browser, run: nil) }

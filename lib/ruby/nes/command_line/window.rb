@@ -16,8 +16,9 @@ module Ruby
       #
       # Both give the window's controls screen (CommandLine::Controls, plan 40) and settings screen (CommandLine::Panel,
       # plan 41) one CommandLine::SettingsFile, the config read and the file it came from, to write what they change
-      # back to; as the window closes, however its run ends, the settings file writes the volume it plays at when it
-      # changed (plan 41, decision 6).
+      # back to; as the window closes, however its run ends, the settings file writes the volume it plays at and whether
+      # it is fullscreen when they changed (plan 41, decision 6; plan 43). The window opens fullscreen as the config
+      # says.
       #
       # Both open the window with a Frontends::ScreenAwake that keeps the screen awake while a game plays, through the
       # way the environment offers (Frontends::IdleInhibitors), unless the config's `video: keep_awake:` is false (plan
@@ -28,8 +29,8 @@ module Ruby
         ROMS_FOLDER = 'roms'
 
         # `open_window` takes `keys:`, `gamepad_buttons:` and `gamepad_mappings:` (Frontends::Config), `viewport:`,
-        # `volume:`, `jit_name:`, `audio:` (false with --no-audio) and `screen_awake:` and returns the frontend.
-        # `environment` (ENV, or a Hash in its place) names the desktop's ways to keep the screen awake.
+        # `fullscreen:`, `volume:`, `jit_name:`, `audio:` (false with --no-audio) and `screen_awake:` and returns the
+        # frontend. `environment` (ENV, or a Hash in its place) names the desktop's ways to keep the screen awake.
         def initialize(
           open_window: RaylibWindow,
           default_config_path: ConfigFile::DEFAULT_PATH,
@@ -120,6 +121,7 @@ module Ruby
             gamepad_buttons: config.gamepad_buttons,
             gamepad_mappings: config.gamepad_mappings,
             viewport: options.viewport_over(config.viewport),
+            fullscreen: config.fullscreen,
             volume: config.volume,
             jit_name:,
             audio: options.audio,
