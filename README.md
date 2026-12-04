@@ -259,9 +259,24 @@ right change it, and the change applies at once:
 - **OVERSCAN**, SHOWN (all 240 lines) or CROPPED (lines 8 to 231, as TVs did). A change of aspect or overscan that no
   longer fits the monitor lowers the scale to the largest that does.
 - **FULLSCREEN**, OFF or ON: the window fills its monitor, borderless, the mouse cursor hidden, and the picture sits
-  in the middle at the largest whole scale that fits, black around it, so every NES pixel stays the same size. The
-  screen decides the scale then: SCALE shows the one in use, grey. Back to OFF, the window returns to its size and
-  place (or to a new size, centred, when ASPECT or OVERSCAN changed meanwhile).
+  in the middle as FIT says, black around it. The screen decides the scale then: SCALE shows the one in use, grey
+  ("4.5X"). Back to OFF, the window returns to its size and place (or to a new size, centred, when ASPECT or OVERSCAN
+  changed meanwhile).
+- **FIT**, how the picture fills the monitor in fullscreen: ASPECT scales it to the monitor's height (or its width, if
+  that is narrower), its pixel aspect kept; INTEGER keeps the largest whole scale that fits, every NES pixel the same
+  size (on a 1920 × 1080 monitor, 4×, a smaller picture); STRETCH fills the whole screen, wider than a TV's 4:3. At a
+  scale that is not whole, as ASPECT's 4.5× on 1080 lines, NES pixels are drawn 4 and 5 screen pixels wide by turns,
+  which a slow scroll can show; INTEGER avoids it. A window is always the picture's own size, so FIT is grey there,
+  and kept for fullscreen.
+- **FILTER**, how the picture looks: NONE, SCANLINES (a dark band at the bottom of each NES line, as between a TV's
+  lines) or CRT (the scanlines, the red, green and blue stripes of a TV's mask, and a slight glow of each pixel into
+  its neighbours). Scanlines need at least 2 screen pixels per NES line and CRT 3: below that the picture is drawn
+  unfiltered and FILTER is grey, the choice kept for when the scale grows. The filter is drawn by the GPU, menus
+  included, and does not change the frame rate.
+
+| NONE | SCANLINES | CRT |
+|---|---|---|
+| ![The settings screen, unfiltered](docs/images/filter-none.png) | ![The settings screen with scanlines](docs/images/filter-scanlines.png) | ![The settings screen with the CRT filter](docs/images/filter-crt.png) |
 
 Leaving the screen, with B or Escape, writes what it shows to the config file and says "Settings saved", unless nothing
 was changed; a scale, aspect or crop given on the command line is written only when the screen changed something.
@@ -321,6 +336,8 @@ video:
   crop_overscan: true   # true or false (false)
   keep_awake: false     # true or false (true)
   fullscreen: true      # true or false (false)
+  fit: integer          # aspect, integer or stretch (aspect)
+  filter: scanlines     # none, scanlines or crt (none)
 ```
 
 ### Gamepads
