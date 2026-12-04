@@ -37,6 +37,7 @@ module Ruby
             volume_down: 'VOLUME DOWN',
             volume_up: 'VOLUME UP',
             mute: 'MUTE',
+            fullscreen: 'FULLSCREEN',
             defaults: 'DEFAULTS'
           }.freeze
           # The inputs a page shows before the bindings', fixed in the window: L + R open the menus (plan 38, decision

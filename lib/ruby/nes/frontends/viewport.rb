@@ -12,7 +12,7 @@ module Ruby
       Viewport = Data.define(:scale, :pixel_aspect, :crop_overscan)
 
       class Viewport
-        # A rectangle of the frame, in pixels from its top left corner.
+        # A rectangle of the frame, or of the screen the picture is drawn on, in pixels from its top left corner.
         Rectangle = Data.define(:x, :y, :width, :height)
 
         OVERSCAN_LINES = 8
@@ -39,6 +39,20 @@ module Ruby
           scale = [height / source.height, MINIMUM_SCALE].max
           scale -= 1 while scale > MINIMUM_SCALE && with(scale:).width > width
           scale
+        end
+
+        # Where the picture is drawn on a screen of `width` × `height` (a window's or a monitor's, in screen pixels,
+        # plan 43, decision 2): at the largest scale that fits it, centred, the space left split evenly either side; at
+        # MINIMUM_SCALE, overflowing evenly, when not even that one fits. A screen of this viewport's own size is
+        # filled.
+        def placed_in(width:, height:)
+          placed = with(scale: largest_scale(width:, height:))
+          Rectangle.new(
+            x: (width - placed.width) / 2,
+            y: (height - placed.height) / 2,
+            width: placed.width,
+            height: placed.height
+          )
         end
 
         # The viewport at its scale, or at `largest_scale` (what fits the monitor) when its own is larger.

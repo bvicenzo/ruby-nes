@@ -8,6 +8,15 @@ module Ruby
         # for the errors, and what it `accepts`, a predicate on a value from the file's YAML.
         Field = Data.define(:default, :takes, :accepts)
 
+        class Field
+          BOOLEANS = [true, false].freeze
+
+          # A setting that takes true or false only, `default` when the file leaves it out (plan 43).
+          def self.boolean(default:)
+            new(default:, takes: 'true or false', accepts: ->(value) { BOOLEANS.include?(value) })
+          end
+        end
+
         # A section of the config file that maps named settings to values (plan 41, decision 8): `audio:` and `video:`.
         # The settings a section does not name keep their defaults; anything else is an error that names what is wrong.
         # Off the hot path: read once, written as a settings screen closes or the window does.

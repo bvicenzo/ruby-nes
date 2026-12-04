@@ -29,6 +29,7 @@ module Ruby
       #     aspect: '8:7'
       #     crop_overscan: true
       #     keep_awake: false
+      #     fullscreen: true
       #
       # `keys:` binds each action, a controller button (Input::Controller::BUTTONS) or a hotkey (Hotkeys::ACTIONS), to
       # keyboard keys; `gamepad:` binds the same actions to gamepad buttons, the hotkeys with none by default (plan 40,
@@ -37,8 +38,9 @@ module Ruby
       # GameControllerDB format, one pad per line, for pads the library does not know (plan 36, decision 4).
       # `roms_directory:` is the folder the ROM browser lists when the command line names none, kept as written (plan
       # 37, decision 1). `audio:` is the window's volume (Config::Audio) and `video:` its viewport (Config::Video), set
-      # from the settings screen (plan 41), and whether it keeps the screen awake while a game plays, set in the file
-      # only (plan 42, decision 4). `text` is the file as the program writes it back (plan 40, decision 1). Off
+      # from the settings screen (plan 41), whether it keeps the screen awake while a game plays, set in the file
+      # only (plan 42, decision 4), and whether it opens fullscreen, set from the settings screen and the hotkey (plan
+      # 43). `text` is the file as the program writes it back (plan 40, decision 1). Off
       # the hot path: read once, written as a settings screen closes or the window does.
       class Config
         # The file cannot be used: the message says why.
@@ -74,7 +76,9 @@ module Ruby
           # Minus and equal, where + is on most layouts, step the volume; M mutes it (plan 41, decision 3).
           volume_down: ['minus'],
           volume_up: ['equal'],
-          mute: ['m']
+          mute: ['m'],
+          # F11, as most programs toggle fullscreen (plan 43, decision 4).
+          fullscreen: ['f11']
         }.freeze
         # raylib's names for a standard pad's buttons, by position (plan 36, decision 1): on a SNES pad A (right) is
         # A and B (bottom) is B, X (top) repeats A and Y (left) repeats B; the D-pad is the left face.
@@ -99,7 +103,8 @@ module Ruby
           next_slot: [],
           volume_down: [],
           volume_up: [],
-          mute: []
+          mute: [],
+          fullscreen: []
         }.freeze
         # The first lines of the file the program writes; CommandLine::ConfigFile backs up a file without them.
         HEADER = <<~TEXT
@@ -119,8 +124,7 @@ module Ruby
             gamepad_mappings: text(document, GAMEPAD_MAPPINGS, 'the text of SDL GameControllerDB lines'),
             roms_directory: text(document, ROMS_DIRECTORY, 'the path of a folder'),
             volume: Audio.volume(document[AUDIO]),
-            viewport: Video.viewport(document[VIDEO]),
-            keep_awake: Video.keep_awake(document[VIDEO])
+            **Video.settings(document[VIDEO])
           )
         end
 
@@ -159,8 +163,10 @@ module Ruby
         attr_reader :volume, :viewport
         # Whether the window keeps the screen awake while a game plays (plan 42).
         attr_reader :keep_awake
+        # Whether the window opens fullscreen (plan 43).
+        attr_reader :fullscreen
 
-        # `volume`, `viewport` and `keep_awake` default to the window's own when the file sets none.
+        # `volume`, `viewport`, `keep_awake` and `fullscreen` default to the window's own when the file sets none.
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(
           keys:,
@@ -169,7 +175,8 @@ module Ruby
           roms_directory:,
           volume: Volume::FULL,
           viewport: Viewport::DEFAULT,
-          keep_awake: true
+          keep_awake: true,
+          fullscreen: false
         )
           @keys = keys.freeze
           @gamepad_buttons = gamepad_buttons.freeze
@@ -178,6 +185,7 @@ module Ruby
           @volume = volume
           @viewport = viewport
           @keep_awake = keep_awake
+          @fullscreen = fullscreen
         end
 
         # A copy with the settings in `changes` (the keyword arguments of `new`) instead of its own.
@@ -190,6 +198,7 @@ module Ruby
             volume:,
             viewport:,
             keep_awake:,
+            fullscreen:,
             **changes
           )
         end
@@ -201,7 +210,7 @@ module Ruby
 
         # The config file's YAML text (plan 40, decision 1): HEADER, then the actions of `keys:` and `gamepad:` that
         # differ from their defaults, a single input as its name, the text sections as read, and the settings of
-        # `audio:` and `video:` that differ from their defaults (plans 41 and 42). A section with nothing to write is
+        # `audio:` and `video:` that differ from their defaults (plans 41 to 43). A section with nothing to write is
         # left out. Config.parse reads it back as the same config.
         def text
           document = {
@@ -210,7 +219,7 @@ module Ruby
             GAMEPAD_MAPPINGS => gamepad_mappings,
             ROMS_DIRECTORY => roms_directory,
             AUDIO => Audio.changes(volume),
-            VIDEO => Video.changes(viewport, keep_awake:)
+            VIDEO => Video.changes(self)
           }.reject { |_section, value| value.nil? || value.empty? }
           return HEADER if document.empty?
 

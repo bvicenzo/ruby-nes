@@ -19,6 +19,7 @@ end
 require 'ruby/nes'
 require_relative 'support/browser_roms'
 require_relative 'support/cartridges'
+require_relative 'support/fake_borderless_window'
 require_relative 'support/fake_hyprland'
 require_relative 'support/constant_samples'
 require_relative 'support/flat_bus'

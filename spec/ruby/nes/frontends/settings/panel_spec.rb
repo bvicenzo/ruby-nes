@@ -2,13 +2,12 @@
 
 require 'ruby/nes/frontends/settings'
 
-# The settings screen (plan 41, decisions 4, 11 and 12): VOLUME, SCALE, ASPECT and OVERSCAN, one per row, navigated as a
-# menu's entries; left and right turn the one in focus. The volume steps as the hotkeys step it; the scale goes no
-# further than what fits the monitor, and a change of aspect or overscan that no longer fits drops it to what does.
-# Its picture is the controls screen's, without pages.
+# The settings screen (plan 41, decisions 4 and 11; plan 43): VOLUME, then the video rows (Settings::Video: SCALE,
+# ASPECT, OVERSCAN, FULLSCREEN), one per row, navigated as a menu's entries; left and right turn the one in focus. The
+# volume steps as the hotkeys step it. Its picture is the controls screen's, without pages.
 RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
   describe '#tick' do
-    subject(:panel) { described_class.new(volume:, viewport:, largest_scale:) }
+    subject(:panel) { described_class.new(volume:, viewport:, fullscreen: false, largest_scale:) }
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
     let(:square) { Ruby::Nes::Frontends::Viewport.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
@@ -71,142 +70,40 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
         end
       end
 
-      context 'and the focus is on SCALE' do
+      context 'and the focus is on a video row' do
         let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7) }
+        let(:viewport) { square }
 
-        before { panel.tick(buttons.fetch(:down)) }
+        context 'but turning it changes nothing' do
+          let(:largest_scale) { ->(_viewport) { 3 } }
 
-        context 'and right is pressed' do
-          context 'but the scale is the largest that fits the monitor' do
-            let(:viewport) { square }
-            let(:largest_scale) { ->(_viewport) { 3 } }
+          before { panel.tick(buttons.fetch(:down)) }
 
-            it 'is nil, the viewport as it was', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:right))).to be_nil
-              expect(panel.viewport).to eq(square)
-            end
-          end
-
-          context 'but the scale is larger than fits the monitor' do
-            let(:viewport) { square.with(scale: 6) }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'turns it to the largest that fits', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:right))).to eq(:viewport)
-              expect(panel.viewport).to eq(square.with(scale: 4))
-            end
-          end
-
-          context 'and a larger one fits' do
-            let(:viewport) { square }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'turns the scale up, the volume as it was', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:right))).to eq(:viewport)
-              expect(panel).to have_attributes(viewport: square.with(scale: 4), volume:)
-            end
+          it 'is nil, turning nothing', :aggregate_failures do
+            expect(panel.tick(buttons.fetch(:right))).to be_nil
+            expect(panel).to have_attributes(volume:, viewport: square, fullscreen: false)
           end
         end
 
-        context 'and left is pressed' do
-          context 'but the scale is larger than fits the monitor' do
-            let(:viewport) { square.with(scale: 6) }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'turns it to the largest that fits' do
-              panel.tick(buttons.fetch(:left))
-
-              expect(panel.viewport).to eq(square.with(scale: 4))
-            end
-          end
-
-          context 'and the scale fits the monitor' do
-            let(:viewport) { square }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'turns the scale down' do
-              panel.tick(buttons.fetch(:left))
-
-              expect(panel.viewport).to eq(square.with(scale: 2))
-            end
-          end
-        end
-      end
-
-      context 'and the focus is on ASPECT' do
-        let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7) }
-
-        before { 2.times { panel.tick(buttons.fetch(:down)) } }
-
-        context 'and right is pressed' do
-          context 'but the pixels are already 8:7' do
-            let(:viewport) { square.with(scale: 6, pixel_aspect: Rational(8, 7)) }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'is nil, the viewport as it was, at its own scale', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:right))).to be_nil
-              expect(panel.viewport).to eq(viewport)
-            end
-          end
-
-          context 'and the scale still fits' do
-            let(:viewport) { square }
-            let(:largest_scale) { ->(_viewport) { 4 } }
-
-            it 'stretches the pixels to 8:7', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:right))).to eq(:viewport)
-              expect(panel.viewport).to eq(square.with(pixel_aspect: Rational(8, 7)))
-            end
-          end
-
-          context 'but the scale no longer fits' do
-            let(:viewport) { square }
-            let(:largest_scale) { ->(viewport) { { 1 => 3, Rational(8, 7) => 2 }.fetch(viewport.pixel_aspect) } }
-
-            it 'stretches the pixels to 8:7 at the largest scale that fits' do
-              panel.tick(buttons.fetch(:right))
-
-              expect(panel.viewport).to eq(square.with(scale: 2, pixel_aspect: Rational(8, 7)))
-            end
-          end
-        end
-      end
-
-      context 'and the focus is on OVERSCAN' do
-        let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7) }
-
-        before { 3.times { panel.tick(buttons.fetch(:down)) } }
-
-        context 'and right is pressed' do
-          let(:viewport) { square }
+        context 'and it changes the viewport' do
           let(:largest_scale) { ->(_viewport) { 4 } }
 
-          it 'crops the overscan', :aggregate_failures do
+          before { panel.tick(buttons.fetch(:down)) }
+
+          it 'says so, the volume as it was', :aggregate_failures do
             expect(panel.tick(buttons.fetch(:right))).to eq(:viewport)
-            expect(panel.viewport).to eq(square.with(crop_overscan: true))
+            expect(panel).to have_attributes(viewport: square.with(scale: 4), volume:)
           end
         end
 
-        context 'and left is pressed' do
-          context 'but the overscan is already shown' do
-            let(:viewport) { square.with(scale: 6) }
-            let(:largest_scale) { ->(_viewport) { 4 } }
+        context 'and it changes fullscreen' do
+          let(:largest_scale) { ->(_viewport) { 4 } }
 
-            it 'is nil, the viewport as it was, at its own scale', :aggregate_failures do
-              expect(panel.tick(buttons.fetch(:left))).to be_nil
-              expect(panel.viewport).to eq(viewport)
-            end
-          end
+          before { 4.times { panel.tick(buttons.fetch(:down)) } }
 
-          context 'and the overscan is cropped, the scale no longer fitting once it is shown' do
-            let(:viewport) { square.with(scale: 4, crop_overscan: true) }
-            let(:largest_scale) { ->(viewport) { { true => 4, false => 3 }.fetch(viewport.crop_overscan) } }
-
-            it 'shows the overscan at the largest scale that fits' do
-              panel.tick(buttons.fetch(:left))
-
-              expect(panel.viewport).to eq(square)
-            end
+          it 'says so', :aggregate_failures do
+            expect(panel.tick(buttons.fetch(:right))).to eq(:fullscreen)
+            expect(panel).to have_attributes(fullscreen: true, viewport: square)
           end
         end
       end
@@ -215,7 +112,9 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
 
   describe '#volume=' do
     subject(:panel) do
-      described_class.new(volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, largest_scale: ->(_viewport) { 3 })
+      described_class.new(
+        volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, fullscreen: false, largest_scale: ->(_viewport) { 3 }
+      )
     end
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
@@ -238,9 +137,31 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
     end
   end
 
+  describe '#fullscreen=' do
+    subject(:panel) do
+      described_class.new(
+        volume: Ruby::Nes::Frontends::Volume::FULL,
+        viewport: Ruby::Nes::Frontends::Viewport::DEFAULT,
+        fullscreen: false,
+        largest_scale: ->(_viewport) { 4 }
+      )
+    end
+
+    context 'when the hotkey turned the window fullscreen' do
+      it 'shows it, the player having changed nothing', :aggregate_failures do
+        panel.fullscreen = true
+
+        expect(ScreenText.rows(panel.picture)[9]).to eq('  FULLSCREEN    ON              ')
+        expect(panel).not_to be_changed
+      end
+    end
+  end
+
   describe '#changed?' do
     subject(:panel) do
-      described_class.new(volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, largest_scale: ->(_viewport) { 3 })
+      described_class.new(
+        volume: Ruby::Nes::Frontends::Volume::FULL, viewport:, fullscreen: false, largest_scale: ->(_viewport) { 3 }
+      )
     end
 
     let(:buttons) { Ruby::Nes::Input::Controller::BUTTONS }
@@ -291,36 +212,39 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
         expect(panel).to be_changed
       end
     end
+
+    context 'when fullscreen changed' do
+      before do
+        4.times { panel.tick(buttons.fetch(:down)) }
+        panel.tick(buttons.fetch(:right))
+      end
+
+      it 'is true' do
+        expect(panel).to be_changed
+      end
+    end
   end
 
   describe '#picture' do
-    subject(:panel) { described_class.new(volume:, viewport:, largest_scale: ->(_viewport) { 4 }) }
+    subject(:panel) do
+      described_class.new(volume:, viewport: Ruby::Nes::Frontends::Viewport::DEFAULT, fullscreen: false, largest_scale:)
+    end
+
+    let(:largest_scale) { ->(_viewport) { 4 } }
 
     context 'when the volume is muted' do
       let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7, muted: true) }
-      let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
       it 'says so on the VOLUME row' do
         expect(ScreenText.rows(panel.picture)[5]).to eq(' ▶VOLUME        MUTED           ')
       end
     end
 
-    context 'when the pixels are 8:7 and the overscan cropped' do
-      let(:volume) { Ruby::Nes::Frontends::Volume::FULL }
-      let(:viewport) { Ruby::Nes::Frontends::Viewport.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true) }
-
-      it 'names them' do
-        expect(ScreenText.rows(panel.picture)[7..8])
-          .to eq(['  ASPECT        8:7             ', '  OVERSCAN      CROPPED         '])
-      end
-    end
-
     context 'when the volume is not muted' do
       let(:volume) { Ruby::Nes::Frontends::Volume.new(level: 7) }
-      let(:viewport) { Ruby::Nes::Frontends::Viewport::DEFAULT }
 
       it 'shows the title, each setting with its value, the cursor on the first and the hints' do
-        expect(ScreenText.rows(panel.picture).values_at(1, 3, 5, 6, 7, 8, 26, 27)).to eq(
+        expect(ScreenText.rows(panel.picture).values_at(1, 3, 5, 6, 7, 8, 9, 26, 27)).to eq(
           [
             '            SETTINGS            ',
             ' ' * 32,
@@ -328,6 +252,7 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Panel do
             '  SCALE         3X              ',
             '  ASPECT        SQUARE          ',
             '  OVERSCAN      SHOWN           ',
+            '  FULLSCREEN    OFF             ',
             '       LEFT RIGHT CHANGE        ',
             '             B BACK             '
           ]

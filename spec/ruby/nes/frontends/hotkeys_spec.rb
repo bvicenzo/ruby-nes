@@ -199,6 +199,37 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
     end
   end
 
+  describe '#fullscreen_requested?' do
+    subject(:hotkeys) { described_class.new({ 300 => :fullscreen, 80 => :pause }) }
+
+    context 'when no fullscreen key has been pressed' do
+      before { hotkeys.poll { |key_code| key_code == 80 } }
+
+      it 'is false' do
+        expect(hotkeys).not_to be_fullscreen_requested
+      end
+    end
+
+    context 'when the last poll pressed a fullscreen key' do
+      before { hotkeys.poll { |key_code| key_code == 300 } }
+
+      it 'is true' do
+        expect(hotkeys).to be_fullscreen_requested
+      end
+    end
+
+    context 'when only an earlier poll pressed a fullscreen key' do
+      before do
+        hotkeys.poll { |key_code| key_code == 300 }
+        hotkeys.poll { false }
+      end
+
+      it 'is false' do
+        expect(hotkeys).not_to be_fullscreen_requested
+      end
+    end
+  end
+
   describe '#frame_rate_shown?' do
     subject(:hotkeys) { described_class.new({ 70 => :frame_rate, 80 => :pause }) }
 
@@ -371,7 +402,16 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
   describe '#restart' do
     subject(:hotkeys) do
       described_class.new(
-        { 256 => :quit, 80 => :pause, 82 => :reset, 70 => :frame_rate, 116 => :save_state, 27 => :menu, 77 => :mute }
+        {
+          256 => :quit,
+          80 => :pause,
+          82 => :reset,
+          70 => :frame_rate,
+          116 => :save_state,
+          27 => :menu,
+          77 => :mute,
+          300 => :fullscreen
+        }
       )
     end
 
@@ -387,6 +427,7 @@ RSpec.describe Ruby::Nes::Frontends::Hotkeys do
         menu_requested?: false,
         state_action: nil,
         volume_action: nil,
+        fullscreen_requested?: false,
         frame_rate_shown?: false
       )
     end

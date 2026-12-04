@@ -201,4 +201,51 @@ RSpec.describe Ruby::Nes::Frontends::Viewport do
       end
     end
   end
+
+  describe '#placed_in' do
+    context "when the screen is the viewport's own size" do
+      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'fills it' do
+        expect(viewport.placed_in(width: 768, height: 720))
+          .to eq(described_class::Rectangle.new(x: 0, y: 0, width: 768, height: 720))
+      end
+    end
+
+    context 'when the screen is larger, its height the limit' do
+      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'is at the largest scale that fits, centred' do
+        expect(viewport.placed_in(width: 1920, height: 1080))
+          .to eq(described_class::Rectangle.new(x: 448, y: 60, width: 1024, height: 960))
+      end
+    end
+
+    context 'when the screen is larger, its width the limit' do
+      subject(:viewport) { described_class.new(scale: 2, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'is at the largest scale that fits, centred' do
+        expect(viewport.placed_in(width: 800, height: 1080))
+          .to eq(described_class::Rectangle.new(x: 16, y: 180, width: 768, height: 720))
+      end
+    end
+
+    context 'when the pixels are 8:7 and the overscan cropped' do
+      subject(:viewport) { described_class.new(scale: 2, pixel_aspect: Rational(8, 7), crop_overscan: true) }
+
+      it 'keeps its aspect and crop at the largest scale that fits, centred' do
+        expect(viewport.placed_in(width: 1920, height: 1080))
+          .to eq(described_class::Rectangle.new(x: 375, y: 92, width: 1170, height: 896))
+      end
+    end
+
+    context 'when not even scale 1 fits' do
+      subject(:viewport) { described_class.new(scale: 3, pixel_aspect: 1, crop_overscan: false) }
+
+      it 'is at scale 1, centred, overflowing evenly' do
+        expect(viewport.placed_in(width: 200, height: 200))
+          .to eq(described_class::Rectangle.new(x: -28, y: -20, width: 256, height: 240))
+      end
+    end
+  end
 end

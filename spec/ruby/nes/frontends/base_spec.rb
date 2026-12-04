@@ -12,7 +12,8 @@ require 'ruby/nes/frontends/base'
 # gamepad buttons tapped during the last frame, for the controls screen to capture, and take new bindings while it runs
 # (plan 40); by default it has none and binds nothing. It plays at a volume and shows a viewport the settings screen
 # sets, and says the largest scale its monitor fits (plan 41); by default the full volume and the default viewport, with
-# nothing to set and no larger scale.
+# nothing to set and no larger scale. It may be fullscreen, set from the settings screen (plan 43); by default it is
+# not, with no window to change.
 RSpec.describe Ruby::Nes::Frontends::Base do
   describe '#present' do
     subject(:frontend) { described_class.new }
@@ -215,6 +216,24 @@ RSpec.describe Ruby::Nes::Frontends::Base do
 
     it "is the viewport's own scale" do
       expect(frontend.largest_scale(Ruby::Nes::Frontends::Viewport::DEFAULT.with(scale: 2))).to eq(2)
+    end
+  end
+
+  describe '#fullscreen?' do
+    subject(:frontend) { described_class.new }
+
+    it 'is false' do
+      expect(frontend).not_to be_fullscreen
+    end
+  end
+
+  describe '#fullscreen=' do
+    subject(:frontend) { described_class.new }
+
+    it 'has no window to change' do
+      frontend.fullscreen = true
+
+      expect(frontend).not_to be_fullscreen
     end
   end
 end

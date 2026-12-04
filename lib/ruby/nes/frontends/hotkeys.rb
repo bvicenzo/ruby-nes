@@ -11,16 +11,17 @@ module Ruby
       # the window runs (`rebind`, plan 40). Told once per frame which bound keys were pressed during it and which
       # gamepad buttons were tapped (Frontends::ButtonTaps, decision 5): pause and the frame rate overlay toggle on each
       # frame one of their inputs is pressed, reset, the menu (plan 38, decision 2), a save state action (plan 35,
-      # decision 3) and a volume action (plan 41) are asked for during that frame only, quit stays asked.
-      # Frontends::Driver reads `paused?`, `reset_requested?`, `menu_requested?` and `state_action` through the frontend
-      # (plan 18, decision 5); the window does the volume action itself. Off the hot path: once per frame.
+      # decision 3), a volume action (plan 41) and fullscreen (plan 43) are asked for during that frame only, quit stays
+      # asked. Frontends::Driver reads `paused?`, `reset_requested?`, `menu_requested?` and `state_action` through the
+      # frontend (plan 18, decision 5); the window does the volume action and fullscreen itself. Off the hot path: once
+      # per frame.
       class Hotkeys
         # Saves::StateSlots::ACTIONS, in the order that picks one when several keys are pressed together.
         STATE_ACTIONS = %i[save_state load_state previous_slot next_slot].freeze
         # Frontends::Volume::ACTIONS, in the order that picks one when several keys are pressed together: the quieter
         # first (plan 41, decision 3).
         VOLUME_ACTIONS = Volume::ACTIONS.keys.freeze
-        ACTIONS = [:pause, :reset, :quit, :menu, :frame_rate, *STATE_ACTIONS, *VOLUME_ACTIONS].freeze
+        ACTIONS = [:pause, :reset, :quit, :menu, :frame_rate, *STATE_ACTIONS, *VOLUME_ACTIONS, :fullscreen].freeze
 
         # `bindings` map key codes to actions, `gamepad_buttons` the first gamepad's button codes; raises ArgumentError
         # when one names something that is not an action.
@@ -48,6 +49,7 @@ module Ruby
           @menu_requested = false
           @state_action = nil
           @volume_action = nil
+          @fullscreen_requested = false
         end
 
         def quit? = @quit
@@ -59,6 +61,9 @@ module Ruby
         # Whether a menu key was pressed during the last poll: the pause menu in a game, the list's menu in the ROM
         # browser, closing a menu that is open (plan 38, decision 2).
         def menu_requested? = @menu_requested
+
+        # Whether a fullscreen key was pressed during the last poll (plan 43): the window toggles it itself.
+        def fullscreen_requested? = @fullscreen_requested
 
         def frame_rate_shown? = @frame_rate_shown
 
@@ -80,6 +85,7 @@ module Ruby
           @frame_rate_shown = !@frame_rate_shown if pressed.include?(:frame_rate)
           @state_action = STATE_ACTIONS.find { pressed.include?(it) }
           @volume_action = VOLUME_ACTIONS.find { pressed.include?(it) }
+          @fullscreen_requested = pressed.include?(:fullscreen)
         end
       end
     end

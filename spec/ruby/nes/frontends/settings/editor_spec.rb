@@ -283,12 +283,12 @@ RSpec.describe Ruby::Nes::Frontends::Settings::Editor do
             it 'shows the last entries, DEFAULTS in focus on the last entry row', :aggregate_failures do
               rows = ScreenText.rows(editor.picture)
 
-              expect(rows[5]).to eq('  START         ENTER           ')
+              expect(rows[5]).to eq('  UP            UP              ')
               expect(rows[19..22]).to eq(
                 [
-                  '  VOLUME DOWN   MINUS           ',
                   '  VOLUME UP     EQUAL           ',
                   '  MUTE          M               ',
+                  '  FULLSCREEN    F11             ',
                   ' ▶DEFAULTS                      '
                 ]
               )

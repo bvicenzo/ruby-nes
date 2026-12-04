@@ -56,6 +56,8 @@ module Ruby
       #   (plan 41); Viewport::DEFAULT by default, with no window to change;
       # - `largest_scale(viewport)`: the largest scale at which a window of `viewport`'s pixel aspect and crop fits the
       #   monitor (plan 41, decision 12); the viewport's own by default, a frontend with no monitor offering no larger;
+      # - `fullscreen?`, `fullscreen=(fullscreen)`: whether the window fills its monitor, set from the settings screen
+      #   (plan 43); false by default, with no window to change;
       # - `close`: once the run ends, however it ends, releases what the frontend opened (a window, an audio device;
       #   plan 17); nothing by default.
       class Base
@@ -121,6 +123,12 @@ module Ruby
         end
 
         def largest_scale(viewport) = viewport.scale
+
+        def fullscreen? = false
+
+        def fullscreen=(_fullscreen)
+          nil
+        end
 
         def close = nil
       end

@@ -18,6 +18,7 @@ require_relative 'menu_combination'
 require_relative 'notice'
 require_relative 'players'
 require_relative 'raylib_audio_stream'
+require_relative 'raylib_display'
 require_relative 'raylib_input'
 require_relative 'raylib_library'
 require_relative 'raylib_picture'
@@ -35,29 +36,27 @@ module Ruby
       # through Frontends::RaylibInput, drive the controllers through Frontends::Players, and the keyboard and the first
       # gamepad's buttons tapped (Frontends::ButtonTaps, plan 40) drive the emulator through Frontends::Hotkeys, all of
       # them bound anew from the controls screen (`rebind`), which captures the keys pressed and the buttons tapped in a
-      # frame; the menus open from the hotkeys and from L + R on the first gamepad
-      # (Frontends::MenuCombination, plan 38), and the buttons held as a menu closes over a game are kept from it until
-      # let go (Frontends::HeldOver); the frame rate (Frontends::FrameRate) and the JIT are drawn over the frame
-      # while the overlay is shown, and a message (Frontends::Notice, plan 35) at the bottom left while it lasts; after
-      # each frame the pacing waits. With audio (plan 24), each frame's samples go through Frontends::AudioPacing into a
-      # raylib audio stream (Frontends::RaylibAudioStream), and the audio paces the window; a frame presented with no
-      # audio of its own (paused, in a menu) gets silence (plan 41, decision 9), and after a save state is loaded it
-      # drops what it queued. The stream plays at the window's Frontends::Volume, which the volume hotkeys step, with a
-      # notice, and the settings screen sets; the settings screen also resizes the window to another
-      # Frontends::Viewport, no larger than the monitor fits (plan 41). Without audio, or when no audio device opens,
-      # the timer paces it (Frontends::FramePacing). A pacing given replaces either, the audio still being fed (the
-      # benchmark's tone runs unpaced). Its Frontends::ScreenAwake is told of each frame of the game that runs and of
-      # each frame presented, with whether the window has the focus, so the screen is kept awake while a game plays in
-      # it, and lets go as the window closes (plan 42). The gem's module is `::Raylib`; this class is
+      # frame; the menus open from the hotkeys and from L + R on the first gamepad (Frontends::MenuCombination, plan
+      # 38), and the buttons held as a menu closes over a game are kept from it until let go (Frontends::HeldOver); the
+      # frame rate (Frontends::FrameRate) and the JIT are drawn over the frame while the overlay is shown, and a message
+      # (Frontends::Notice, plan 35) at the picture's bottom left while it lasts; after each frame the pacing waits.
+      # With audio (plan 24), each frame's samples go through Frontends::AudioPacing into a raylib audio stream
+      # (Frontends::RaylibAudioStream), and the audio paces the window; a frame presented with no audio of its own
+      # (paused, in a menu) gets silence (plan 41, decision 9), and after a save state is loaded it drops what it
+      # queued. The stream plays at the window's Frontends::Volume, which the volume hotkeys step, with a notice, and
+      # the settings screen sets; the settings screen also resizes the window to another Frontends::Viewport, no larger
+      # than the monitor fits (plan 41). Without audio, or when no audio device opens, the timer paces it
+      # (Frontends::FramePacing). A pacing given replaces either, the audio still being fed (the benchmark's tone runs
+      # unpaced). Its Frontends::ScreenAwake is told of each frame of the game that runs and of each frame presented,
+      # with whether the window has the focus, so the screen is kept awake while a game plays in it, and lets go as the
+      # window closes (plan 42). The window's size, its fullscreen, from the settings screen and the fullscreen hotkey
+      # (plan 43), and where the picture, the overlay and the notice are drawn in it are Frontends::RaylibDisplay's; the
+      # window is cleared to black around the picture. The gem's module is `::Raylib`; this class is
       # `Frontends::Raylib`.
       class Raylib < Base
         TITLE = 'ruby-nes'
         # Signed 16-bit mono samples at the core's rate, 48 kHz (plan 24, decision 1).
         SAMPLE_RATE = Audio::SAMPLE_RATE
-        # The overlay's text, at the top left corner of the window, and the message's, at the bottom left, in screen
-        # pixels.
-        OVERLAY_MARGIN = 8
-        OVERLAY_FONT_SIZE = 20
         KEY_PREFIX = 'KEY_'
         GAMEPAD_BUTTON_PREFIX = 'GAMEPAD_BUTTON_'
         # KEY_NULL is "no key pressed", not a key; GAMEPAD_BUTTON_UNKNOWN is raylib's "for error checking", not a
@@ -106,7 +105,8 @@ module Ruby
         # (Frontends::Config); `gamepad_mappings`, SDL GameControllerDB lines for pads raylib does not know, are
         # handed to raylib, which skips the lines it cannot read without saying so. `jit_name` is shown in the overlay.
         # The pacing is the audio's with `audio` and an audio device, the timer's otherwise, unless one is given.
-        # `screen_awake` keeps the screen awake while a game plays; by default it asks nothing.
+        # `screen_awake` keeps the screen awake while a game plays; by default it asks nothing. With `fullscreen` the
+        # window opens filling its monitor.
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(
           keys: Config::DEFAULTS,
@@ -118,6 +118,7 @@ module Ruby
           audio: true,
           pacing: nil,
           screen_awake: ScreenAwake.new(inhibitor: IdleInhibitors::NoInhibitor),
+          fullscreen: false,
           hidden: false
         )
           super()
@@ -131,7 +132,8 @@ module Ruby
           open_window(viewport, hidden)
           ::Raylib.SetGamepadMappings(gamepad_mappings) if gamepad_mappings
           @picture = RaylibPicture.new
-          place_picture(viewport)
+          @display = RaylibDisplay.new(viewport)
+          self.fullscreen = fullscreen
           open_audio if audio
           self.volume = volume
           @pacing = pacing || @audio_pacing || FramePacing.new
@@ -180,14 +182,20 @@ module Ruby
         end
 
         # The Frontends::Viewport the window shows (plan 41).
-        attr_reader :viewport
+        def viewport = @display.viewport
 
-        # Resizes the window to `viewport`, centred on its monitor (a window resized keeps its top left corner, so it
-        # would grow off the screen), and draws the picture into it from the next frame on.
+        # Resizes the window to `viewport`, centred on its monitor, or keeps it for when it leaves fullscreen
+        # (Frontends::RaylibDisplay), and draws the picture into it from the next frame on.
         def viewport=(viewport)
-          ::Raylib.SetWindowSize(viewport.width, viewport.height)
-          centre_window(viewport)
-          place_picture(viewport)
+          @display.viewport = viewport
+        end
+
+        # Whether the window fills its monitor (plan 43).
+        def fullscreen? = @display.fullscreen?
+
+        # Fills the monitor or returns to a window (Frontends::RaylibDisplay), from the next frame on.
+        def fullscreen=(fullscreen)
+          @display.fullscreen = fullscreen
         end
 
         # The largest scale at which a window of `viewport`'s pixel aspect and crop fits the current monitor (plan 41,
@@ -240,11 +248,13 @@ module Ruby
 
         # Draws the frame (and the overlay), reads the keys pressed, the buttons tapped, the hotkeys and the menu's
         # buttons meanwhile (raylib polls its input events as the drawing ends), counts the frame, steps the volume a
-        # hotkey asked for, gives a frame with no audio of its own a frame of silence, tells the screen awake it
-        # presented a frame and whether the window has the focus, and waits for the pacing.
+        # hotkey asked for and toggles fullscreen when its hotkey asked, gives a frame with no audio of its own a frame
+        # of silence, tells the screen awake it presented a frame and whether the window has the focus, and waits for
+        # the pacing.
         def present(frame_buffer)
           ::Raylib.BeginDrawing
-          @picture.draw(frame_buffer, @source, @destination)
+          ::Raylib.ClearBackground(::Raylib::BLACK)
+          @picture.draw(frame_buffer, @display.source, @display.destination)
           draw_overlay if @hotkeys.frame_rate_shown?
           draw_notice
           ::Raylib.EndDrawing
@@ -252,6 +262,7 @@ module Ruby
           @frame_rate.tick
           @notice.tick
           step_volume
+          self.fullscreen = !fullscreen? if @hotkeys.fullscreen_requested?
           @audio_pacing&.close_frame
           @screen_awake.presented(focused: ::Raylib.IsWindowFocused)
           @pacing.wait
@@ -308,24 +319,6 @@ module Ruby
           ::Raylib.SetExitKey(::Raylib::KEY_NULL)
         end
 
-        # The part of the frame drawn, and where: the whole window, the notice at its bottom left.
-        def place_picture(viewport)
-          @viewport = viewport
-          source = viewport.source
-          @source = ::Raylib::Rectangle.create(source.x, source.y, source.width, source.height)
-          @destination = ::Raylib::Rectangle.create(0, 0, viewport.width, viewport.height)
-          @notice_top = viewport.height - OVERLAY_MARGIN - OVERLAY_FONT_SIZE
-        end
-
-        # The window centred on its monitor, its top or left edge on the monitor's when it is taller or wider.
-        def centre_window(viewport)
-          monitor = ::Raylib.GetCurrentMonitor
-          origin = ::Raylib.GetMonitorPosition(monitor)
-          left = origin.x.to_i + [(::Raylib.GetMonitorWidth(monitor) - viewport.width) / 2, 0].max
-          top = origin.y.to_i + [(::Raylib.GetMonitorHeight(monitor) - viewport.height) / 2, 0].max
-          ::Raylib.SetWindowPosition(left, top)
-        end
-
         # The volume after the volume hotkey pressed during the frame, if any, said in a notice (plan 41, decision 3).
         def step_volume
           action = @hotkeys.volume_action
@@ -348,12 +341,14 @@ module Ruby
 
         def draw_overlay
           text = "#{@frame_rate} | #{@jit_name}"
-          ::Raylib.DrawText(text, OVERLAY_MARGIN, OVERLAY_MARGIN, OVERLAY_FONT_SIZE, ::Raylib::GREEN)
+          ::Raylib.DrawText(text, @display.text_left, @display.overlay_top, RaylibDisplay::FONT_SIZE, ::Raylib::GREEN)
         end
 
         def draw_notice
           text = @notice.text
-          ::Raylib.DrawText(text, OVERLAY_MARGIN, @notice_top, OVERLAY_FONT_SIZE, ::Raylib::YELLOW) if text
+          return unless text
+
+          ::Raylib.DrawText(text, @display.text_left, @display.notice_top, RaylibDisplay::FONT_SIZE, ::Raylib::YELLOW)
         end
       end
     end
