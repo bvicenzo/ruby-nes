@@ -2,7 +2,7 @@
 
 **Status:** todo
 
-**Depends on:** 43 (the picture placed in a window larger than it, which the filter draws into)
+**Depends on:** 43 (the picture placed in a window larger than it, `Viewport#placed_in`, which the filter draws into)
 
 ## Goal
 
