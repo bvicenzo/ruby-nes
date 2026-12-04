@@ -58,6 +58,8 @@ config instead (decision 7).
 2. **The picture in a fullscreen window: the largest integer scale that fits, centred, black around it** (sharp
    pixels), the scale `Viewport#largest_scale` gives for the screen's size. The window clears to black each frame.
    Windowed is the same placement in a screen of the viewport's own size, which gives the whole window.
+   *Revised by plan 44*: the manual test found the player expected the game to fill the screen; plan 44 adds FIT,
+   ASPECT (scaled to the height, the aspect kept) by default, this integer placement being FIT INTEGER.
 3. **The notice and the overlay at the picture's corners**, so they look the same windowed and fullscreen.
 4. **F11, nothing on the pad by default; the mouse cursor hidden while fullscreen.** `fullscreen` is the last action of
    `Config::DEFAULTS` (after MUTE), so the controls screen's existing order stays. The hotkey works on every screen, as
