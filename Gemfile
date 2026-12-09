@@ -12,7 +12,7 @@ group :development, :test do
   gem 'rubocop', require: false
   gem 'rubocop-rake', require: false
   gem 'rubocop-rspec', require: false
-  gem 'rubocop-vicenzo', '~> 0.10.0', require: false
+  gem 'rubocop-vicenzo', require: false
   gem 'simplecov', require: false
   # The sampling profiler of plan 25 (`rake bench:profile`).
   gem 'vernier', require: false

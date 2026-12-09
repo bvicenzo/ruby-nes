@@ -16,7 +16,7 @@ RSpec.describe Ruby::Nes::Frontends::Volume do
 
   describe 'FULL' do
     it 'is the highest level, not muted' do
-      expect(described_class::FULL).to eq(described_class.new(level: 10, muted: false))
+      expect(described_class::FULL).to have_attributes(level: 10, muted: false)
     end
   end
 
