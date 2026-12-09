@@ -15,19 +15,20 @@ module Ruby
           @oam = oam
         end
 
-        # Whether the scan from sprite `first_sprite` finds a byte in range of the scanline before the end of OAM.
-        # m wraps within a sprite's 4 bytes (Oam::SPRITE_BYTE_MASK) without carrying into n.
-        def found?(first_sprite, scanline, height)
+        # The reads the scan from sprite `first_sprite` makes before the one that finds a byte in range of the scanline
+        # (0 when the first read does), or nil when it reaches the end of OAM: they set the flag's dot (plan 45). m
+        # wraps within a sprite's 4 bytes (Oam::SPRITE_BYTE_MASK) without carrying into n.
+        def reads_to_find(first_sprite, scanline, height)
           sprite = first_sprite
           byte = 0
           while sprite < Oam::SPRITE_COUNT
             y_position = @oam.byte((sprite << Oam::SPRITE_SIZE_SHIFT) | byte) # glossary: place-bit-field, bitwise-or
-            return true if SpriteRows.in_range?(y_position, scanline, height)
+            return sprite - first_sprite if SpriteRows.in_range?(y_position, scanline, height)
 
             sprite += 1
             byte = (byte + 1) & Oam::SPRITE_BYTE_MASK # glossary: low-bits
           end
-          false
+          nil
         end
       end
     end

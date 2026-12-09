@@ -377,6 +377,108 @@ RSpec.describe Ruby::Nes::Ppu::FrameTiming do
     end
   end
 
+  # "Toggling rendering takes effect approximately 3-4 dots after the write" (https://www.nesdev.org/wiki/PPU_registers,
+  # PPUMASK notes), so the odd frame's skip from dot 339 follows the rendering written up to dot 337 of the pre-render
+  # scanline; a later write counts from the next frame on. Calibrated with ppu_vbl_nmi's 10-even_odd_timing, which
+  # passes only with dot 337 (plan 45): a CPU write lands on the dot the PPU was caught up to, before the CPU's φ2.
+  describe '#rendering_enabled=' do
+    let(:events) do
+      instance_double(Ruby::Nes::Ppu, vertical_blank_started: nil, vertical_blank_ended: nil, picture_completed: nil)
+    end
+
+    context 'when the write is on another scanline' do
+      context 'and it enables rendering' do
+        subject(:frame_timing) do
+          described_class.new(events:, scanline: 260, dot: 100, odd_frame: true, rendering_enabled: false)
+        end
+
+        it 'makes the odd frame skip from dot 339' do
+          frame_timing.rendering_enabled = true
+          frame_timing.advance until frame_timing.scanline == 261 && frame_timing.dot == 339
+          frame_timing.advance
+          expect(frame_timing).to have_attributes(scanline: 0, dot: 0)
+        end
+      end
+    end
+
+    context 'when the write is on the pre-render scanline' do
+      context 'and it is at the decision dot' do
+        context 'and it enables rendering' do
+          subject(:frame_timing) do
+            described_class.new(events:, scanline: 261, dot: 337, odd_frame: true, rendering_enabled: false)
+          end
+
+          it 'makes the odd frame skip from dot 339' do
+            frame_timing.rendering_enabled = true
+            frame_timing.advance
+            frame_timing.advance
+            frame_timing.advance
+            expect(frame_timing).to have_attributes(scanline: 0, dot: 0)
+          end
+        end
+
+        context 'and it disables rendering' do
+          subject(:frame_timing) do
+            described_class.new(events:, scanline: 261, dot: 337, odd_frame: true, rendering_enabled: true)
+          end
+
+          it 'keeps the odd frame from skipping' do
+            frame_timing.rendering_enabled = false
+            frame_timing.advance
+            frame_timing.advance
+            frame_timing.advance
+            expect(frame_timing).to have_attributes(scanline: 261, dot: 340)
+          end
+        end
+      end
+
+      context 'and it is past the decision dot' do
+        context 'and it enables rendering' do
+          context 'and the frame is odd' do
+            subject(:frame_timing) do
+              described_class.new(events:, scanline: 261, dot: 338, odd_frame: true, rendering_enabled: false)
+            end
+
+            it 'leaves dot 340 unskipped' do
+              frame_timing.rendering_enabled = true
+              frame_timing.advance
+              frame_timing.advance
+              expect(frame_timing).to have_attributes(scanline: 261, dot: 340)
+            end
+          end
+
+          context 'and the next frame is odd' do
+            subject(:frame_timing) do
+              described_class.new(events:, scanline: 261, dot: 338, odd_frame: false, rendering_enabled: false)
+            end
+
+            it 'makes that frame skip from dot 339' do
+              frame_timing.rendering_enabled = true
+              frame_timing.advance
+              frame_timing.advance
+              frame_timing.advance until frame_timing.scanline == 261 && frame_timing.dot == 339
+              frame_timing.advance
+              expect(frame_timing).to have_attributes(scanline: 0, dot: 0)
+            end
+          end
+        end
+
+        context 'and it disables rendering' do
+          subject(:frame_timing) do
+            described_class.new(events:, scanline: 261, dot: 338, odd_frame: true, rendering_enabled: true)
+          end
+
+          it 'still makes the odd frame skip from dot 339' do
+            frame_timing.rendering_enabled = false
+            frame_timing.advance
+            frame_timing.advance
+            expect(frame_timing).to have_attributes(scanline: 0, dot: 0)
+          end
+        end
+      end
+    end
+  end
+
   # PPUDATA's update of v changes "During rendering (on the pre-render line and the visible lines 0-239, provided
   # either background or sprite rendering is enabled)" (https://www.nesdev.org/wiki/PPU_scrolling).
   describe '#rendering_in_progress?' do

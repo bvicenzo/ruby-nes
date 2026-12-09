@@ -15,9 +15,6 @@ module Ruby
       class DataPort
         # A palette read goes to the buffer from the nametable mirror $1000 below ($3Fxx -> $2Fxx).
         UNDERNEATH_PALETTE_OFFSET = 0x1000
-        # A palette read returns the colour's 6 bits, or only bits 5-4 in greyscale; the top 2 come from the PPU's open
-        # bus.
-        OPEN_BUS_BITS = 0xC0
 
         attr_writer :increment
 
@@ -34,19 +31,21 @@ module Ruby
           @colour_mask = enabled ? PpuBus::PaletteRam::GREYSCALE_COLOUR_MASK : PpuBus::PaletteRam::COLOUR_MASK
         end
 
-        # The byte PPUDATA returns; `open_bus` is the PPU's I/O latch, whose top 2 bits a palette read keeps.
-        def read(open_bus)
+        # Loads the bits PPUDATA drives into the PPU's I/O latch (IoLatch) and returns the byte PPUDATA returns, the
+        # latch's.
+        def read(latch)
           address = @scroll_registers.vram_address & PpuBus::ADDRESS_MASK # glossary: low-bits
           if address >= PpuBus::PALETTE_START
-            colour = @bus.read(address) & @colour_mask # glossary: bitwise-and
-            byte = colour | (open_bus & OPEN_BUS_BITS) # glossary: bitwise-or, bitwise-and
+            # The colour's 6 bits, or only bits 5-4 in greyscale, go into the latch's bits 5-0; the top 2 are the
+            # latch's, left as they were.
+            latch.load(@bus.read(address) & @colour_mask, PpuBus::PaletteRam::COLOUR_MASK) # glossary: bitwise-and
             @buffer = @bus.read(address - UNDERNEATH_PALETTE_OFFSET)
           else
-            byte = @buffer
+            latch.load(@buffer, IoLatch::ALL_BITS)
             @buffer = @bus.read(address)
           end
           advance_vram_address
-          byte
+          latch.value
         end
 
         # Puts v (its low 14 bits) on the PPU's bus outside rendering, so a board watching A12 sees each move of v by

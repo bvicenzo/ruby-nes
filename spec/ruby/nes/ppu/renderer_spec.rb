@@ -833,6 +833,23 @@ RSpec.describe Ruby::Nes::Ppu::Renderer do
         end
       end
 
+      context 'and it is the one the sprite evaluation starts on' do
+        let(:background_visibility) { Ruby::Nes::Ppu::LayerVisibility.new(enabled: true, left_columns_shown: true) }
+        let(:sprite_visibility) { Ruby::Nes::Ppu::LayerVisibility.new(enabled: true, left_columns_shown: true) }
+
+        before do
+          allow(schedule).to receive(:line).with(100).and_return(Ruby::Nes::Ppu::RenderSchedule::VISIBLE_LINE)
+          allow(clock).to receive(:elapsed_dots).and_return(1_065)
+          allow(fetcher).to receive_messages(pattern_low: 0x00, pattern_high: 0x00, palette: 0b00)
+          allow(sprite_renderer).to receive(:evaluate)
+          renderer.run_dots(100, 65, 72)
+        end
+
+        it "tells the sprite renderer to evaluate the scanline from the tile's first dot" do
+          expect(sprite_renderer).to have_received(:evaluate).with(100, 1_065)
+        end
+      end
+
       context 'and it is the last of the line' do
         let(:background_visibility) { Ruby::Nes::Ppu::LayerVisibility.new(enabled: true, left_columns_shown: true) }
         let(:sprite_visibility) { Ruby::Nes::Ppu::LayerVisibility.new(enabled: true, left_columns_shown: true) }

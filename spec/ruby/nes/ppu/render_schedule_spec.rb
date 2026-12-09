@@ -2,24 +2,24 @@
 
 # The rendering work of each dot (https://www.nesdev.org/wiki/PPU_rendering, https://www.nesdev.org/wiki/PPU_scrolling).
 # On the visible (0-239) and pre-render (261) scanlines with rendering enabled: each tile's nametable, attribute, low
-# and high pattern fetches take 2 dots each (dots 1-256 and 321-336, done on the first dot of each pair); "The
-# shifters are reloaded during ticks 9, 17, 25, ..., 257" and with the two tiles of 321-336 (dots 329 and 337);
-# coarse X increments at 8, 16, ..., 256, 328 and 336; Y at 256; the horizontal copy at 257; the vertical copy at
-# 280-304 of the pre-render line. Visible lines draw dots 1-256 (x = dot - 1, plan 13 decision 5) and shift then; the
-# shifts of 321-336 bring the next line's first two tiles in. With rendering disabled, visible lines draw the forced
-# blank and nothing else happens but the sprite line's clear (below). The garbage nametable fetches of 257-320 and
-# 337-340 are not made (decision 6).
+# and high pattern fetches take 2 dots each (dots 1-256 and 321-336, done on the first dot of each pair); "The shifters
+# are reloaded during ticks 9, 17, 25, ..., 257" and with the two tiles of 321-336 (dots 329 and 337); coarse X
+# increments at 8, 16, ..., 256, 328 and 336; Y at 256; the horizontal copy at 257; the vertical copy at 280-304 of the
+# pre-render line. Visible lines draw dots 1-256 (x = dot - 1, plan 13 decision 5) and shift then; the shifts of 321-336
+# bring the next line's first two tiles in. With rendering disabled, visible lines draw the forced blank and nothing
+# else happens but the sprite line's clear (below). The garbage nametable fetches of 257-320 and 337-340 are not made
+# (decision 6).
 #
-# Sprites (plan 14): the evaluation runs once per visible scanline at dot 257, for the next line (decision 2), after the
-# line buffer is cleared; "Sprite evaluation does not happen on the pre-render scanline"
-# (https://www.nesdev.org/wiki/PPU_sprite_evaluation), whose line buffer is only cleared ("no sprites will be rendered
-# on the first scanline"). Dots 257-320 fetch 8 sprites, 8 dots each, "Pattern table tile low" and "Pattern table tile
-# high" being the third and fourth 2-dot accesses (https://www.nesdev.org/wiki/PPU_rendering): 261 + 8k and 263 + 8k
-# (decision 3); the pre-render line makes them too but loads nothing. With rendering disabled no sprite is fetched, so
-# visible and pre-render lines still clear the line at 257: a sprite output unit shows its row once, on the line after
-# its fetch (a derivation from "sprite output units" loaded at 257-320, https://www.nesdev.org/wiki/PPU_OAM).
-# "OAMADDR is set to 0 during each of ticks 257–320 (the sprite tile loading interval) of the pre-render and visible
-# scanlines" (https://www.nesdev.org/wiki/PPU_registers).
+# Sprites (plan 14): the evaluation runs once per visible scanline at dot 65, where "Cycles 65-256: Sprite evaluation"
+# start, for the next line (decision 2; plan 45, decision 5), and the line buffer is cleared at 257; "Sprite evaluation
+# does not happen on the pre-render scanline" (https://www.nesdev.org/wiki/PPU_sprite_evaluation), whose line buffer is
+# only cleared ("no sprites will be rendered on the first scanline"). Dots 257-320 fetch 8 sprites, 8 dots each,
+# "Pattern table tile low" and "Pattern table tile high" being the third and fourth 2-dot accesses
+# (https://www.nesdev.org/wiki/PPU_rendering): 261 + 8k and 263 + 8k (decision 3); the pre-render line makes them too
+# but loads nothing. With rendering disabled no sprite is fetched, so visible and pre-render lines still clear the line
+# at 257: a sprite output unit shows its row once, on the line after its fetch (a derivation from "sprite output units"
+# loaded at 257-320, https://www.nesdev.org/wiki/PPU_OAM). "OAMADDR is set to 0 during each of ticks 257–320 (the sprite
+# tile loading interval) of the pre-render and visible scanlines" (https://www.nesdev.org/wiki/PPU_registers).
 #
 # The first dot of each of the 32 tiles a visible line draws (1, 9, ..., 249) also says the tile can run whole: its 8
 # dots are always the same steps (plan 28, decision 6).
@@ -161,6 +161,22 @@ RSpec.describe Ruby::Nes::Ppu::RenderSchedule do
           end
         end
 
+        context 'and the dot is 65, the first of the sprite evaluation' do
+          it(
+            'draws a pixel, reloads the shifters, shifts, fetches the nametable byte, evaluates and starts a whole ' \
+            'tile'
+          ) do
+            expect(schedule.line(239)[65]).to eq(
+              described_class::PIXEL |
+              described_class::RELOAD |
+              described_class::SHIFT |
+              described_class::FETCH_NAMETABLE |
+              described_class::EVALUATE_SPRITES |
+              described_class::WHOLE_TILE
+            )
+          end
+        end
+
         context 'and the dot is 249, the first of the last tile' do
           it 'draws a pixel, reloads the shifters, shifts, fetches the nametable byte and starts a whole tile' do
             expect(schedule.line(239)[249]).to eq(
@@ -186,14 +202,12 @@ RSpec.describe Ruby::Nes::Ppu::RenderSchedule do
 
         context 'and the dot is 257' do
           it(
-            'reloads, copies the horizontal position, clears the sprite line, evaluates, resets OAMADDR and starts ' \
-            'a whole slot'
+            'reloads, copies the horizontal position, clears the sprite line, resets OAMADDR and starts a whole slot'
           ) do
             expect(schedule.line(239)[257]).to eq(
               described_class::RELOAD |
               described_class::COPY_HORIZONTAL |
               described_class::CLEAR_SPRITE_LINE |
-              described_class::EVALUATE_SPRITES |
               described_class::RESET_OAM_ADDRESS |
               described_class::WHOLE_SLOT
             )

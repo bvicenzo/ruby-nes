@@ -170,10 +170,14 @@ module Ruby
           @sprite_renderer.run_steps(steps, scanline, dot)
         end
 
-        # The 8 dots from `dot`, whose count is `elapsed_dots`, as one sequence: a tile, a sprite slot (its dot's own
-        # steps first where it has more than the slot's) or one of the next line's tiles.
+        # The 8 dots from `dot`, whose count is `elapsed_dots`, as one sequence: a tile (the sprite evaluation first on
+        # the one it starts on, plan 45), a sprite slot (its dot's own steps first where it has more than the slot's) or
+        # one of the next line's tiles.
         def run_whole_sequence(line, steps, scanline, dot, elapsed_dots)
           if (steps & RenderSchedule::WHOLE_TILE) != 0 # glossary: flag-set
+            if (steps & RenderSchedule::EVALUATE_SPRITES) != 0 # glossary: flag-set
+              @sprite_renderer.evaluate(scanline, elapsed_dots)
+            end
             run_tile(line, scanline, dot, elapsed_dots)
           elsif (steps & RenderSchedule::WHOLE_SLOT) != 0 # glossary: flag-set
             run_dot(steps, scanline, dot, elapsed_dots) if steps != SLOT_ONLY_STEPS

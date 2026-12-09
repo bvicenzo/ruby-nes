@@ -6,10 +6,12 @@ module Ruby
     # registers at $2000-$2007, plugged into CpuBus's `ppu_registers:` slot, which hands them already mirrored down.
     # Behind them, the scroll registers v/t/x/w, OAM and the PPUDATA port over the PPU bus.
     #
-    # PPU open bus (https://www.nesdev.org/wiki/Open_bus_behavior#PPU_open_bus): the PPU keeps its own I/O latch,
-    # modelled without decay (plan 11, decision 1). "Writes to any PPU port [...] load a value onto the PPU's I/O bus";
-    # reads of $2004 and $2007 load the byte read; a PPUSTATUS read loads its bits 7-5 only; the write-only registers
-    # and PPUSTATUS's bits 4-0 answer the latch. The CPU's data bus never reaches it, so `cpu_read` ignores `data_bus`.
+    # PPU open bus (https://www.nesdev.org/wiki/Open_bus_behavior#PPU_open_bus): the PPU keeps its own I/O latch, whose
+    # bits each decay 30 ms after they were last loaded (IoLatch; plan 45, decision 2). "Writes to any PPU port [...]
+    # load a value onto the PPU's I/O bus"; reads of $2004 and $2007 load the byte read, a palette read its bits 5-0
+    # (DataPort); a PPUSTATUS read loads its bits 7-5 only; the write-only registers and PPUSTATUS's bits 4-0 answer the
+    # latch and load nothing (ppu_open_bus's readme). Every read returns the latch once loaded. The CPU's data bus never
+    # reaches it, so `cpu_read` ignores `data_bus`.
     #
     # Time (plan 12): `catch_up` advances the frame timing 3 dots per CPU cycle
     # (https://www.nesdev.org/wiki/Cycle_reference_chart), in ranges within a scanline up to the frame timing's last
@@ -29,7 +31,8 @@ module Ruby
     # as NESdev advises for emulators, they are ignored completely (plan 14, decision 4) and only load the latch.
     #
     # Rendering (plans 13 and 14): the Renderer runs each dot's work, the SpriteRenderer its sprite part; the Ppu decodes
-    # PPUCTRL and PPUMASK and tells each the settings it uses. PPUSTATUS bits 6-5 are the SpriteStatus's.
+    # PPUCTRL and PPUMASK and tells each the settings it uses. PPUSTATUS bits 6-5 are the SpriteStatus's; disabling
+    # rendering halts the sprite evaluation, whose overflow shows on a later dot (plan 45, decision 4).
     class Ppu
       PPUCTRL = 0x2000
       PPUMASK = 0x2001
@@ -69,8 +72,9 @@ module Ruby
       # (https://www.nesdev.org/wiki/Colour_emphasis); the picture puts them in every pixel (plan 16, decision 2).
       EMPHASIS_FLAGS = 0xE0
       # PPUSTATUS bits 4-0 are "PPU open bus"; bit 7 is the VBlank flag; bits 6-5, sprite 0 hit and overflow, come from
-      # the SpriteStatus.
-      STATUS_OPEN_BUS_BITS = 0x1F
+      # the SpriteStatus. A read loads bits 7-5 into the latch (VERTICAL_BLANK_FLAG and SpriteStatus's two flags, which
+      # loads after this class's body); a write or an OAMDATA read loads all 8.
+      STATUS_BITS = 0xE0
       VERTICAL_BLANK_FLAG = 0x80
       # "3 dots per CPU cycle" on NTSC (https://www.nesdev.org/wiki/Cycle_reference_chart).
       DOTS_PER_CPU_CYCLE = 3
@@ -85,7 +89,7 @@ module Ruby
       # rubocop:disable-next Metrics/ParameterLists
       def initialize(bus:, nmi_input: nil, scroll_registers: ScrollRegisters.new, oam: Oam.new,
                      frame_timing: FrameTiming.new(events: self), vertical_blank: VerticalBlank.new(nmi_output: self),
-                     sprite_status: SpriteStatus.new, clock: DotClock.new,
+                     clock: DotClock.new, sprite_status: SpriteStatus.new(clock:),
                      sprite_renderer: SpriteRenderer.build(bus:, oam:, status: sprite_status, clock:),
                      renderer: Renderer.new(
                        scroll_registers:,
@@ -106,7 +110,7 @@ module Ruby
         @renderer = renderer
         @data_port = DataPort.new(bus:, scroll_registers:, frame_timing:)
         @clock = clock
-        @latch = 0
+        @io_latch = IoLatch.new(clock:)
         @writes_ignored = false
         @sync_cycle = nil
       end
@@ -189,17 +193,17 @@ module Ruby
         @sync_cycle = nil
         case address
         when PPUSTATUS then read_status
-        when OAMDATA then @latch = @oam.read
-        when PPUDATA then @latch = @data_port.read(@latch)
-        else @latch
+        when OAMDATA then @io_latch.load(@oam.read, IoLatch::ALL_BITS)
+        when PPUDATA then return @data_port.read(@io_latch)
         end
+        @io_latch.value
       end
 
       # One `when` per writable register: the decoder is as wide as the register file.
       # rubocop:disable-next Metrics/CyclomaticComplexity
       def cpu_write(address, value)
         @sync_cycle = nil
-        @latch = value
+        @io_latch.load(value, IoLatch::ALL_BITS)
         case address
         when PPUCTRL then write_control(value) unless @writes_ignored
         when PPUMASK then write_mask(value) unless @writes_ignored
@@ -239,7 +243,7 @@ module Ruby
         @scroll_registers.reset_write_toggle
         @frame_timing.status_read
         flags = (@vertical_blank.read ? VERTICAL_BLANK_FLAG : 0) | @sprite_status.bits # glossary: bitwise-or
-        @latch = flags | (@latch & STATUS_OPEN_BUS_BITS) # glossary: bitwise-or, low-bits
+        @io_latch.load(flags, STATUS_BITS)
       end
 
       # PPUADDR: the first write fills t's high byte, the second loads v from t. Outside rendering the PPU's bus shows v
@@ -277,6 +281,7 @@ module Ruby
         @renderer.sprites_enabled = (value & SPRITES_FLAG) != 0 # glossary: flag-set
         @frame_timing.rendering_enabled = rendering_enabled
         @renderer.rendering_enabled = rendering_enabled
+        @sprite_status.evaluation_halted unless rendering_enabled
       end
     end
   end
@@ -284,6 +289,7 @@ end
 
 require_relative 'ppu/scroll_registers'
 require_relative 'ppu/oam'
+require_relative 'ppu/io_latch'
 require_relative 'ppu/sprite_rows'
 require_relative 'ppu/overflow_search'
 require_relative 'ppu/secondary_oam'

@@ -15,7 +15,7 @@ RSpec.describe Ruby::Nes::Ppu::SpriteRenderer do
     it 'assembles parts that share the 8×8 address: a sprite fetched from the table PPUCTRL selects shows at its X' do
       sprite_renderer = described_class.build(bus:, oam:, status:, clock: Ruby::Nes::Ppu::DotClock.new)
       sprite_renderer.pattern_table = 0x1000
-      sprite_renderer.run_steps(Ruby::Nes::Ppu::RenderSchedule::EVALUATE_SPRITES, 100, 257)
+      sprite_renderer.run_steps(Ruby::Nes::Ppu::RenderSchedule::EVALUATE_SPRITES, 100, 65)
       sprite_renderer.run_steps(Ruby::Nes::Ppu::RenderSchedule::FETCH_SPRITE_LOW, 100, 261)
       sprite_renderer.run_steps(
         Ruby::Nes::Ppu::RenderSchedule::FETCH_SPRITE_HIGH | Ruby::Nes::Ppu::RenderSchedule::LOAD_SPRITE,
@@ -34,8 +34,9 @@ RSpec.describe Ruby::Nes::Ppu::SpriteRenderer do
   end
 
   describe '#run_steps' do
-    subject(:sprite_renderer) { described_class.new(oam:, evaluation:, fetcher:, line:, clock: Ruby::Nes::Ppu::DotClock.new) }
+    subject(:sprite_renderer) { described_class.new(oam:, evaluation:, fetcher:, line:, clock:) }
 
+    let(:clock) { instance_double(Ruby::Nes::Ppu::DotClock, elapsed_dots: 1_065) }
     let(:oam) { Ruby::Nes::Ppu::Oam.new(address: 0x40) }
     let(:evaluation) { instance_double(Ruby::Nes::Ppu::SpriteEvaluation, evaluate: nil) }
     let(:fetcher) do
@@ -57,10 +58,10 @@ RSpec.describe Ruby::Nes::Ppu::SpriteRenderer do
     end
 
     context 'when the steps evaluate the sprites' do
-      before { sprite_renderer.run_steps(Ruby::Nes::Ppu::RenderSchedule::EVALUATE_SPRITES, 100, 257) }
+      before { sprite_renderer.run_steps(Ruby::Nes::Ppu::RenderSchedule::EVALUATE_SPRITES, 100, 65) }
 
-      it 'evaluates the sprites of the scanline' do
-        expect(evaluation).to have_received(:evaluate).with(100)
+      it "evaluates the sprites of the scanline from the clock's dot" do
+        expect(evaluation).to have_received(:evaluate).with(100, 1_065)
       end
     end
 
@@ -106,6 +107,23 @@ RSpec.describe Ruby::Nes::Ppu::SpriteRenderer do
         expect(fetcher).to have_received(:fetch_pattern_high).ordered
         expect(fetcher).to have_received(:load_sprite).with(0).ordered
       end
+    end
+  end
+
+  # The renderer's whole tile at dot 65 evaluates with the count of its first dot (plan 45).
+  describe '#evaluate' do
+    subject(:sprite_renderer) { described_class.new(oam:, evaluation:, fetcher:, line:, clock:) }
+
+    let(:clock) { instance_double(Ruby::Nes::Ppu::DotClock) }
+    let(:oam) { Ruby::Nes::Ppu::Oam.new }
+    let(:evaluation) { instance_double(Ruby::Nes::Ppu::SpriteEvaluation, evaluate: nil) }
+    let(:fetcher) { instance_double(Ruby::Nes::Ppu::SpriteFetcher) }
+    let(:line) { instance_double(Ruby::Nes::Ppu::SpriteLine) }
+
+    before { sprite_renderer.evaluate(100, 1_065) }
+
+    it 'evaluates the sprites of the scanline from the dot given' do
+      expect(evaluation).to have_received(:evaluate).with(100, 1_065)
     end
   end
 

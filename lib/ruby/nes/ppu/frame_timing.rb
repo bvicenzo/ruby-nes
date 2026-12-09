@@ -7,9 +7,11 @@ module Ruby
       # https://www.nesdev.org/wiki/PPU_rendering): 262 scanlines of 341 dots, advanced one dot at a time, or within a
       # scanline to a later dot that tells nothing (plan 28, decision 4). Counts the frames and their even/odd parity,
       # which "is toggled every frame, regardless of whether rendering is enabled". With rendering enabled, odd frames
-      # jump "directly from (339,261) ... to (0,0)"; rendering is sampled at dot 339 of the pre-render scanline, so
-      # "Turning rendering on late causes the dot at the end of pre-render to never be skipped" (the 3-4 dot delay of a
-      # PPUMASK write is a Known gap). Tells `events` when VBlank starts (dot 1 of scanline 241) and ends (dot 1 of the
+      # jump "directly from (339,261) ... to (0,0)". "Toggling rendering takes effect approximately 3-4 dots after the
+      # write" (https://www.nesdev.org/wiki/PPU_registers, PPUMASK notes): the skip follows the rendering written up to
+      # dot 337 of the pre-render scanline, a later write only from the next frame on, so "Turning rendering on late
+      # causes the dot at the end of pre-render to never be skipped" (plan 45, decision 3; calibrated with
+      # 10-even_odd_timing). Tells `events` when VBlank starts (dot 1 of scanline 241) and ends (dot 1 of the
       # pre-render scanline), and when the picture is complete: on entering the post-render scanline, after the last
       # visible pixel (plan 16, decision 1). "The PPU comes out of power and reset at the top of the picture"
       # (https://www.nesdev.org/wiki/PPU_power_up_state); specs may give the position as keywords.
@@ -25,6 +27,12 @@ module Ruby
         POST_RENDER_SCANLINE = 240
         VERTICAL_BLANK_SCANLINE = 241
         PRE_RENDER_SCANLINE = 261
+        # "Toggling rendering takes effect approximately 3-4 dots after the write" (PPU registers, PPUMASK notes): a CPU
+        # write lands on the dot the PPU was caught up to, before the CPU's φ2, so 2 dots here (plan 45, calibrated with
+        # ppu_vbl_nmi's 10-even_odd_timing).
+        RENDERING_TOGGLE_DELAY_DOTS = 2
+        # The last dot of the pre-render scanline whose rendering write the odd frame's skip still follows.
+        SKIP_DECISION_DOT = SKIPPED_DOT - RENDERING_TOGGLE_DELAY_DOTS
         # The VBlank flag changes at this dot of its scanlines.
         VERTICAL_BLANK_DOT = 1
         DOTS_PER_SCANLINE = LAST_DOT + 1
@@ -35,8 +43,6 @@ module Ruby
         FRAME_DOTS = (PRE_RENDER_SCANLINE + 1) * DOTS_PER_SCANLINE
 
         attr_reader :scanline, :dot, :frame_number
-        # Whether PPUMASK shows the background or the sprites (bits 3-4), told by the Ppu.
-        attr_writer :rendering_enabled
 
         # One optional keyword per piece of the frame's state, so specs can start anywhere in a frame.
         # rubocop:disable-next Metrics/ParameterLists
@@ -46,11 +52,19 @@ module Ruby
           @dot = dot
           @odd_frame = odd_frame
           @rendering_enabled = rendering_enabled
+          @skip_rendering_enabled = rendering_enabled
           @frame_number = frame_number
           @vertical_blank_cancelled = false
         end
 
         def odd_frame? = @odd_frame
+
+        # Whether PPUMASK shows the background or the sprites (bits 3-4), told by the Ppu: at once for rendering in
+        # progress, for the odd frame's skip only up to its decision dot.
+        def rendering_enabled=(enabled)
+          @rendering_enabled = enabled
+          @skip_rendering_enabled = enabled unless past_skip_decision?
+        end
 
         # "During rendering (on the pre-render line and the visible lines 0-239, provided either background or sprite
         # rendering is enabled)" (https://www.nesdev.org/wiki/PPU_scrolling).
@@ -117,8 +131,10 @@ module Ruby
 
         # On the pre-render scanline of an odd frame with rendering enabled, before the dot it jumps from.
         def skipping_dot?
-          @scanline == PRE_RENDER_SCANLINE && @odd_frame && @rendering_enabled && @dot <= SKIPPED_DOT
+          @scanline == PRE_RENDER_SCANLINE && @odd_frame && @skip_rendering_enabled && @dot <= SKIPPED_DOT
         end
+
+        def past_skip_decision? = @scanline == PRE_RENDER_SCANLINE && @dot > SKIP_DECISION_DOT
 
         def next_scanline
           if @scanline == PRE_RENDER_SCANLINE
@@ -135,6 +151,7 @@ module Ruby
           @dot = 0
           @frame_number += 1
           @odd_frame = !@odd_frame
+          @skip_rendering_enabled = @rendering_enabled
         end
 
         def tell_vertical_blank

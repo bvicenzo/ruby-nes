@@ -229,8 +229,10 @@ RSpec.describe Ruby::Nes::Ppu do
 
       context 'and the address is $2001' do
         subject(:ppu) do
-          described_class.new(bus:, scroll_registers:, oam:, frame_timing:, sprite_renderer:, renderer:)
+          described_class.new(bus:, scroll_registers:, oam:, frame_timing:, sprite_status:, sprite_renderer:, renderer:)
         end
+
+        let(:sprite_status) { instance_double(Ruby::Nes::Ppu::SpriteStatus, evaluation_halted: nil) }
 
         let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new, place_address: nil) }
         let(:oam) { Ruby::Nes::Ppu::Oam.new }
@@ -339,10 +341,18 @@ RSpec.describe Ruby::Nes::Ppu do
           it 'disables the sprites' do
             expect(renderer).to have_received(:sprites_enabled=).with(false)
           end
+
+          it 'halts the sprite evaluation' do
+            expect(sprite_status).to have_received(:evaluation_halted)
+          end
         end
 
         context 'and bit 3 is set' do
           before { ppu.cpu_write(0x2001, 0x08) }
+
+          it 'leaves the sprite evaluation running' do
+            expect(sprite_status).not_to have_received(:evaluation_halted)
+          end
 
           it 'enables rendering', :aggregate_failures do
             expect(frame_timing).to have_received(:rendering_enabled=).with(true)
@@ -587,10 +597,10 @@ RSpec.describe Ruby::Nes::Ppu do
 
       context 'and the sprites overflowed and sprite 0 hit' do
         let(:vertical_blank) { instance_double(Ruby::Nes::Ppu::VerticalBlank, read: false) }
-        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new }
+        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new(clock: Ruby::Nes::Ppu::DotClock.new) }
 
         before do
-          sprite_status.overflow_found
+          sprite_status.overflow_found_at(0)
           sprite_status.sprite_zero_hit
           ppu.cpu_write(0x2002, 0x00)
         end
@@ -606,7 +616,7 @@ RSpec.describe Ruby::Nes::Ppu do
 
       context 'and the VBlank flag is clear' do
         let(:vertical_blank) { instance_double(Ruby::Nes::Ppu::VerticalBlank, read: false) }
-        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new }
+        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new(clock: Ruby::Nes::Ppu::DotClock.new) }
 
         before { ppu.cpu_write(0x2002, 0xFF) }
 
@@ -631,7 +641,7 @@ RSpec.describe Ruby::Nes::Ppu do
 
       context 'and the VBlank flag is set' do
         let(:vertical_blank) { instance_double(Ruby::Nes::Ppu::VerticalBlank, read: true) }
-        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new }
+        let(:sprite_status) { Ruby::Nes::Ppu::SpriteStatus.new(clock: Ruby::Nes::Ppu::DotClock.new) }
 
         before { ppu.cpu_write(0x2002, 0x7F) }
 
@@ -705,6 +715,106 @@ RSpec.describe Ruby::Nes::Ppu do
 
         it "returns the colour with the latch's bits 7-6" do
           expect(ppu.cpu_read(0x2007, 0x00)).to eq(0xEC)
+        end
+      end
+    end
+
+    context 'when the write that loaded the latch is older than the decay' do
+      let(:clock) { instance_double(Ruby::Nes::Ppu::DotClock) }
+      let(:decayed_dots) { Ruby::Nes::Ppu::IoLatch::DECAY_DOTS + 1 }
+
+      context 'and nothing was read in between' do
+        subject(:ppu) { described_class.new(bus:, clock:) }
+
+        let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new) }
+
+        before do
+          allow(clock).to receive(:elapsed_dots).and_return(0)
+          ppu.cpu_write(0x2002, 0xFF)
+          allow(clock).to receive(:elapsed_dots).and_return(decayed_dots)
+        end
+
+        it 'returns 0' do
+          expect(ppu.cpu_read(0x2000, 0x00)).to eq(0x00)
+        end
+      end
+
+      context 'and a write-only register was read in between' do
+        subject(:ppu) { described_class.new(bus:, clock:) }
+
+        let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new) }
+
+        before do
+          allow(clock).to receive(:elapsed_dots).and_return(0)
+          ppu.cpu_write(0x2002, 0xFF)
+          allow(clock).to receive(:elapsed_dots).and_return(1_000)
+          ppu.cpu_read(0x2005, 0x00)
+          allow(clock).to receive(:elapsed_dots).and_return(decayed_dots)
+        end
+
+        it 'returns 0' do
+          expect(ppu.cpu_read(0x2000, 0x00)).to eq(0x00)
+        end
+      end
+
+      context 'and PPUSTATUS was read in between' do
+        subject(:ppu) { described_class.new(bus:, clock:, vertical_blank:) }
+
+        let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new) }
+        let(:vertical_blank) { instance_double(Ruby::Nes::Ppu::VerticalBlank, read: true) }
+
+        before do
+          allow(clock).to receive(:elapsed_dots).and_return(0)
+          ppu.cpu_write(0x2002, 0x1F)
+          allow(clock).to receive(:elapsed_dots).and_return(1_000)
+          ppu.cpu_read(0x2002, 0x00)
+          allow(clock).to receive(:elapsed_dots).and_return(decayed_dots)
+        end
+
+        it 'returns the bits 7-5 the read loaded, bits 4-0 clear' do
+          expect(ppu.cpu_read(0x2000, 0x00)).to eq(0x80)
+        end
+      end
+
+      context 'and OAMDATA was read in between' do
+        subject(:ppu) { described_class.new(bus:, clock:, oam:) }
+
+        let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new) }
+        let(:oam) { Ruby::Nes::Ppu::Oam.new }
+
+        before do
+          oam.write(0x7C)
+          allow(clock).to receive(:elapsed_dots).and_return(0)
+          ppu.cpu_write(0x2003, 0x00)
+          ppu.cpu_write(0x2002, 0xFF)
+          allow(clock).to receive(:elapsed_dots).and_return(1_000)
+          ppu.cpu_read(0x2004, 0x00)
+          allow(clock).to receive(:elapsed_dots).and_return(decayed_dots)
+        end
+
+        it 'returns the OAM byte' do
+          expect(ppu.cpu_read(0x2000, 0x00)).to eq(0x7C)
+        end
+      end
+
+      context 'and PPUDATA was read in the palette in between' do
+        subject(:ppu) { described_class.new(bus:, clock:, scroll_registers:) }
+
+        let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new, place_address: nil) }
+        let(:scroll_registers) { Ruby::Nes::Ppu::ScrollRegisters.new(vram_address: 0x3F00) }
+
+        before do
+          allow(bus).to receive(:read).with(0x3F00).and_return(0x2C)
+          allow(bus).to receive(:read).with(0x2F00).and_return(0x77)
+          allow(clock).to receive(:elapsed_dots).and_return(0)
+          ppu.cpu_write(0x2002, 0xFF)
+          allow(clock).to receive(:elapsed_dots).and_return(1_000)
+          ppu.cpu_read(0x2007, 0x00)
+          allow(clock).to receive(:elapsed_dots).and_return(decayed_dots)
+        end
+
+        it 'returns the colour, bits 7-6 clear' do
+          expect(ppu.cpu_read(0x2000, 0x00)).to eq(0x2C)
         end
       end
     end
@@ -804,7 +914,7 @@ RSpec.describe Ruby::Nes::Ppu do
       let(:vertical_blank) do
         instance_double(Ruby::Nes::Ppu::VerticalBlank, :nmi_enabled= => nil, vertical_blank_ended: nil)
       end
-      let(:sprite_status) { instance_double(Ruby::Nes::Ppu::SpriteStatus, clear: nil) }
+      let(:sprite_status) { instance_double(Ruby::Nes::Ppu::SpriteStatus, clear: nil, evaluation_halted: nil) }
 
       before do
         ppu.reset
@@ -830,7 +940,7 @@ RSpec.describe Ruby::Nes::Ppu do
 
       let(:bus) { instance_double(Ruby::Nes::PpuBus, palette_ram: Ruby::Nes::PpuBus::PaletteRam.new) }
       let(:vertical_blank) { instance_double(Ruby::Nes::Ppu::VerticalBlank, vertical_blank_ended: nil) }
-      let(:sprite_status) { instance_double(Ruby::Nes::Ppu::SpriteStatus, clear: nil) }
+      let(:sprite_status) { instance_double(Ruby::Nes::Ppu::SpriteStatus, clear: nil, evaluation_halted: nil) }
 
       before { ppu.vertical_blank_ended }
 

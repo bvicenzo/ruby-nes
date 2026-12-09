@@ -4,26 +4,28 @@ module Ruby
   module Nes
     class Ppu
       # The rendering work of each dot, as a set of step flags (https://www.nesdev.org/wiki/PPU_rendering,
-      # https://www.nesdev.org/wiki/PPU_scrolling). On the visible (0-239) and pre-render (261) scanlines, with rendering
-      # enabled (PPUMASK bits 3-4, told by the Ppu): each tile's nametable, attribute, low and high pattern fetches
-      # take 2 dots each, over dots 1-256 and 321-336 (made on the first dot of each pair); "The shifters are reloaded
-      # during ticks 9, 17, 25, ..., 257", and at 329 and 337 for the next line's first two tiles; coarse X increments
-      # at 8, 16, ..., 256, 328 and 336, Y at 256; the horizontal copy happens at 257, the vertical copy at 280-304 of
-      # the pre-render line. Visible lines draw a pixel on dots 1-256 (x = dot − 1, plan 13 decision 5); the shifters
-      # move after each pixel and on 321-336. With rendering disabled, visible lines draw the forced blank on dots
-      # 1-256 and nothing else happens but the sprite line's clear. The nametable fetches of 257-320 and 337-340 are not made (decision 6).
+      # https://www.nesdev.org/wiki/PPU_scrolling). On the visible (0-239) and pre-render (261) scanlines, with
+      # rendering enabled (PPUMASK bits 3-4, told by the Ppu): each tile's nametable, attribute, low and high pattern
+      # fetches take 2 dots each, over dots 1-256 and 321-336 (made on the first dot of each pair); "The shifters are
+      # reloaded during ticks 9, 17, 25, ..., 257", and at 329 and 337 for the next line's first two tiles; coarse X
+      # increments at 8, 16, ..., 256, 328 and 336, Y at 256; the horizontal copy happens at 257, the vertical copy at
+      # 280-304 of the pre-render line. Visible lines draw a pixel on dots 1-256 (x = dot − 1, plan 13 decision 5); the
+      # shifters move after each pixel and on 321-336. With rendering disabled, visible lines draw the forced blank on
+      # dots 1-256 and nothing else happens but the sprite line's clear. The nametable fetches of 257-320 and 337-340
+      # are not made (decision 6).
       #
-      # Sprites (plan 14): visible lines clear the sprite line and evaluate the next line's sprites at dot 257
-      # (decision 2); "Sprite evaluation does not happen on the pre-render scanline"
-      # (https://www.nesdev.org/wiki/PPU_sprite_evaluation), which only clears the line, so line 0 shows no sprite.
-      # Dots 257-320 fetch 8 sprites of 8 dots, the low and high pattern fetches at 261 + 8k and 263 + 8k (decision 3);
-      # visible lines load each sprite into the line after its high fetch, the pre-render line loads nothing. "OAMADDR
-      # is set to 0 during each of ticks 257–320" (https://www.nesdev.org/wiki/PPU_registers). With rendering disabled,
-      # visible and pre-render lines still clear the sprite line at 257: nothing is fetched, and an output unit shows
-      # its row only on the line after its fetch (a derivation, https://www.nesdev.org/wiki/PPU_OAM).
-      # Within a dot, the steps run in flag order. Ranges that cover 8 dots run them as one sequence: a visible line's
-      # tiles (WHOLE_TILE) and sprite slots (WHOLE_SLOT), and the next line's two tiles on both rendering lines
-      # (WHOLE_NEXT_LINE_TILE). Hot path: one line per range of dots, from constant tables.
+      # Sprites (plan 14): visible lines evaluate the next line's sprites at dot 65, where "Cycles 65-256: Sprite
+      # evaluation" start (decision 2; plan 45, decision 5), and clear the sprite line at dot 257; "Sprite evaluation
+      # does not happen on the pre-render scanline" (https://www.nesdev.org/wiki/PPU_sprite_evaluation), which only
+      # clears the line, so line 0 shows no sprite. Dots 257-320 fetch 8 sprites of 8 dots, the low and high pattern
+      # fetches at 261 + 8k and 263 + 8k (decision 3); visible lines load each sprite into the line after its high
+      # fetch, the pre-render line loads nothing. "OAMADDR is set to 0 during each of ticks 257–320"
+      # (https://www.nesdev.org/wiki/PPU_registers). With rendering disabled, visible and pre-render lines still clear
+      # the sprite line at 257: nothing is fetched, and an output unit shows its row only on the line after its fetch (a
+      # derivation, https://www.nesdev.org/wiki/PPU_OAM). Within a dot, the steps run in flag order. Ranges that cover 8
+      # dots run them as one sequence: a visible line's tiles (WHOLE_TILE) and sprite slots (WHOLE_SLOT), and the next
+      # line's two tiles on both rendering lines (WHOLE_NEXT_LINE_TILE). Hot path: one line per range of dots, from
+      # constant tables.
       class RenderSchedule
         RELOAD = 0x001
         PIXEL = 0x002
@@ -90,7 +92,8 @@ module Ruby
         SPRITE_DOTS = SEQUENCE_DOTS
         WHOLE_SLOT_DOTS = SPRITE_FETCH_DOTS.step(SPRITE_DOTS)
         SPRITE_DOT_STEPS = [0, 0, 0, 0, FETCH_SPRITE_LOW, 0, FETCH_SPRITE_HIGH, 0].freeze
-        SPRITE_EVALUATION_DOT = 257
+        SPRITE_EVALUATION_DOT = 65
+        SPRITE_LINE_CLEAR_DOT = SPRITE_FETCH_DOTS.first
 
         class << self
           private
@@ -114,7 +117,7 @@ module Ruby
           end
 
           # With rendering disabled no sprite is fetched: the line is cleared where a rendering line would reload it.
-          def idle_steps(dot) = dot == SPRITE_EVALUATION_DOT ? CLEAR_SPRITE_LINE : 0
+          def idle_steps(dot) = dot == SPRITE_LINE_CLEAR_DOT ? CLEAR_SPRITE_LINE : 0
 
           # The steps both rendering lines share.
           def rendering_steps(dot)
@@ -132,7 +135,7 @@ module Ruby
 
             sprite_dot = (dot - SPRITE_FETCH_DOTS.first) % SPRITE_DOTS
             steps = RESET_OAM_ADDRESS | SPRITE_DOT_STEPS[sprite_dot] # glossary: bitwise-or
-            steps |= CLEAR_SPRITE_LINE if dot == SPRITE_EVALUATION_DOT # glossary: bitwise-or
+            steps |= CLEAR_SPRITE_LINE if dot == SPRITE_LINE_CLEAR_DOT # glossary: bitwise-or
             steps
           end
 
