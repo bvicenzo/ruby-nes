@@ -75,7 +75,7 @@ Conventions (see also `CLAUDE.md`):
 | 42 | [Keeping the screen awake](42-keeping-the-screen-awake.md) | 41 | done |
 | 43 | [Fullscreen](43-fullscreen.md) | 41 | done |
 | 44 | [The picture in fullscreen, scanlines and a CRT filter](44-crt-filter.md) | 43 | done |
-| 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | todo |
+| 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | done |
 | 46 | [More boards: the discrete-logic mappers](46-discrete-mappers.md) | 41 | todo |
 | 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | todo |
 | 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | todo |
