@@ -1017,6 +1017,21 @@ ruby 4.0.10 (2026-11-19 revision a704b7cd95) +YJIT +PRISM [x86_64-linux]; x86_64
 
 The frame digests are unchanged by plan 37, which leaves the core alone.
 
+### 2026-12-09 — Plan 45: the PPU fidelity pass — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 +YJIT; `ruby --yjit bench/frame.rb`, alternating the base commit (d6db6f5) and the plan's tree, 4 rounds each.
+
+| Configuration | Round 1 | Round 2 | Round 3 | Round 4 | Mean | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|---|
+| base (d6db6f5) | 97.4 | 92.7 | 92.6 | 93.3 | 94.0 | f0903fbc59bf | 10369a5b40df |
+| plan 45 | 97.2 | 91.6 | 92.3 | 92.8 | 93.5 | f0903fbc59bf | 10369a5b40df |
+
+0.6% slower (each pair 0.2-1.2%), inside decision 6's 2%. A first `IoLatch` that checked all 8 bits' ages on every read
+cost 2.6% over 6 rounds; keeping the oldest load's dot makes a read one comparison until a bit is due to decay. The
+sprite evaluation moved from dot 257 to 65 costs one flag test per tile. The digests are unchanged: OAM cannot change
+during rendering, so evaluating at 65 instead of 257 only differs when PPUCTRL changes the sprite height in between,
+which SMB3 does not do in this run.
+
 ### 2026-11-25 — ROM browser (plan 37)
 
 YJIT, on the same machine. Each of the six local games was left alone from power-up and watched by

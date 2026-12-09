@@ -160,6 +160,18 @@ without a JIT. Plan 22's `works_immediately` failure above is superseded by its 
 | `apu_test/rom_singles/8-dmc_rates.nes` | Passed | 29 | The 16 rates; the timer reloads half the CPU-cycle rate minus 1, and a fetch halts the CPU 3 or 4 cycles (decision 2). |
 | `apu_reset/works_immediately.nes` | Passed | 37 | Presses reset; `$4015` reads the DMC's bytes remaining and its IRQ flag at power and after reset. |
 
+Plan 45, 2026-12-09, the PPU fidelity pass: the I/O latch decays, the odd-frame skip follows the rendering written up
+to dot 337 of the pre-render scanline, and the sprite overflow flag is set on the dot the ninth sprite is read. Frames
+under YJIT. The failures of plans 12, 14 and 20 above for these ROMs are superseded by their rows here.
+
+| ROM | Result | Frames | Notes |
+|---|---|---|---|
+| `ppu_open_bus/ppu_open_bus.nes` | Passed | 250 | Each bit decays 30 ms after it was last loaded; `$2002` refreshes bits 7-5, `$2004` and `$2007` all 8, a palette read bits 5-0 (plan 45, decision 2). |
+| `ppu_vbl_nmi/rom_singles/10-even_odd_timing.nes` | Passed | 145 | The skip decided at dot 337 of the pre-render scanline; 336 and 338 fail (decision 3). |
+| `ppu_vbl_nmi/ppu_vbl_nmi.nes` | Passed | 1609 | All ten tests, on MMC1. |
+| `sprite_overflow_tests/3.Timing.nes` | Passed | 126 | The evaluation at dot 65, 2 dots per OAM read and 8 per sprite copied (decision 5). |
+| `sprite_overflow_tests/5.Emulator.nes` | Passed | 27 | Still passes: the earliest pending overflow dot is kept across scanlines. |
+
 Super Mario Bros. 3 (the user's dump, `roms/smb3.nes`, never committed) reaches the title screen, its menu, the world
 map and world 1-1 headless; a slow `local_rom:` example of `Console#run_frame` plays into 1-1 with a scripted input and
 checks that the status bar stays still (pixel for pixel, the timer's ones digit aside) through 100 frames of scrolling.
