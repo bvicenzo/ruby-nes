@@ -231,3 +231,17 @@ MMC3 fail the WRAM digit (Known gaps: PRG RAM protection).
 Bee 52 (the user's dump, mapper 71, never committed) runs on `Mappers::Camerica`; Holy Mapperel has no mapper 71
 build. Its dump declares horizontal mirroring, which drew the title's credits over the Camerica logo and cut sky into
 the trees in play; the game needs vertical, and the loader corrects it by the data's CRC32 (decision 144, plan 50).
+
+Plan 47, 2026-12-10, MMC2 and MMC4, with Holy Mapperel's builds for them (`release-0.02/testroms/`), all in the suite.
+Frames under YJIT, until the result line. With `ChrLatch#watch` turned off, both boards report `0003` (the CHR digit), so
+the test reaches its CHR banks through the latches.
+
+| ROM | Result | Frames | Notes |
+|---|---|---|---|
+| `M9_P128K_C64K.nes` | 0000, "009 PNROM (MMC2)" | 5 | In the suite; "PRG RAM MISSING", as the board has none. |
+| `M10_P128K_C64K_W8K.nes` | 0000, "010 F*ROM (MMC4)" | 80 | In the suite; PRG RAM without a battery. |
+| `M10_P128K_C64K_S8K.nes` | 0000, "010 F*ROM (MMC4)" | 80 | In the suite; the battery flag set. |
+
+The user's Mike Tyson's Punch-Out!! (MMC2, never committed) reaches its attract mode and title screen, and a fan
+translation of Famicom Wars (MMC4) its title, menu, world map and battle map; a battle saved through the game's menu
+loads back after the window is closed and reopened (the battery save).

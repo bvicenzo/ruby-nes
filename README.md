@@ -84,8 +84,9 @@ Every measurement, with the profiles that led to each change, is in [`docs/bench
   dummy reads and the interrupt timing. It matches nestest's log line by line.
 - **PPU:** registers, VRAM and mirroring, background and sprites, sprite 0 hit and overflow, VBlank and NMI timing.
 - **APU:** two pulse channels, triangle, noise and DMC, the frame counter and the mixer, played at 48 kHz.
-- **Mappers:** NROM (0), MMC1 (1), UxROM (2), CNROM (3), MMC3 (4) with its scanline IRQ, AxROM (7), Color Dreams (11),
-  BNROM and NINA-001 (34), GxROM (66) and Camerica/Codemasters (71). iNES files.
+- **Mappers:** NROM (0), MMC1 (1), UxROM (2), CNROM (3), MMC3 (4) with its scanline IRQ, AxROM (7), MMC2 (9) and MMC4
+  (10) with their CHR latches, Color Dreams (11), BNROM and NINA-001 (34), GxROM (66) and Camerica/Codemasters (71).
+  iNES files.
 - **Controllers:** both controllers, from the keyboard and USB gamepads, with configurable keys and buttons.
 - **Frontends:** a window with sound (raylib) and a ROM browser in it, save states, and a headless mode that writes
   screenshots and WAV audio.

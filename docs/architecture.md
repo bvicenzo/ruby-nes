@@ -112,7 +112,7 @@ device interface above plus:
 | `ppu_write(address, value)` | kept by CHR RAM, ignored by CHR ROM |
 | `mirroring` | the nametable arrangement the board selects: `:horizontal`, `:vertical`, `:single_screen_lower`, `:single_screen_upper` or `:four_screen`, read by the nametables when they are built |
 | `nametables=` | takes the PPU bus's `PpuBus::Nametables`, which give themselves to the board; the board tells them `mirroring_changed(mirroring)` whenever it selects an arrangement, through the base's private `mirroring=` (plan 30, decision 3) |
-| `ppu_address(address)` | the PPU left `address` on its bus without reading or writing: v after a PPUADDR write or a PPUDATA access, outside rendering only, a deliberate divergence from the MMC3 page's "regardless of whether PPU is/is not rendering" (plan 21, decisions 1 and 10); only MMC3 watches it |
+| `ppu_address(address)` | the PPU left `address` on its bus without reading or writing: v after a PPUADDR write or a PPUDATA access, outside rendering only, a deliberate divergence from the MMC3 page's "regardless of whether PPU is/is not rendering" (plan 21, decisions 1 and 10); only MMC3 watches it (MMC2 and MMC4's latches watch reads only, plan 47 decision 3) |
 | `cpu=` | takes the CPU: MMC1's clock (its `cycles`, plan 20 decision 1) and MMC3's IRQ line (`assert_irq`/`release_irq`) |
 | `ppu=` | takes the PPU: MMC3's A12 filter reads `Ppu#elapsed_dots` (plan 21, decision 2) |
 | `earliest_irq_cycle(cycle)` | the earliest CPU cycle the PPU's fetches could make the board assert its IRQ, the PPU standing on `cycle`: `Mappers::Base::NEVER` (`Float::INFINITY`) by default, MMC3's from its counter (plan 28, decision 3); `PpuBus` hands it to the PPU's `sync_cycle` |
@@ -139,8 +139,9 @@ the base does for `$8000-$FFFF`. Mapper 34 is two boards: `Mappers::Mapper34` st
 NINA-001 by the CHR size (plan 46, decision 3). PRG RAM at
 `$6000-$7FFF` is 8 KiB when the board says so (`prg_ram: true`), and a board may turn it off at runtime
 (`enable_prg_ram`, MMC1); without it, or off, the range is open bus. Mirroring is the header's until a board changes
-it through the private `mirroring=` (AxROM, MMC1, MMC3, Camerica), which tells the nametables; a header asking for four-screen
-VRAM (flags 6 bit 3) makes it `:four_screen`, which MMC3 keeps and AxROM and MMC1 set over (plan 21, decision 7).
+it through the private `mirroring=` (AxROM, MMC1, MMC2, MMC3, MMC4, Camerica), which tells the nametables; a header asking for four-screen
+VRAM (flags 6 bit 3) makes it `:four_screen`, which MMC3 keeps and AxROM, MMC1, MMC2, MMC4 and Camerica set over
+(plan 21, decision 7).
 
 | Board | iNES | Registers (writes to `$8000-$FFFF`) | Bus conflicts | PRG RAM |
 |---|---|---|---|---|
@@ -154,10 +155,13 @@ VRAM (flags 6 bit 3) makes it `:four_screen`, which MMC3 keeps and AxROM and MMC
 | `Gxrom` | 66 | the byte, ANDed with the PRG ROM byte at the address: bits 5-4 select the 32 KiB PRG bank, bits 1-0 the 8 KiB CHR bank | yes | none |
 | `Camerica` | 71 | `$9000-$9FFF`: bit 4 the single screen (0 lower, 1 upper), the header's mirroring until then; anywhere else bits 3-0 select the 16 KiB bank at `$8000`, `$C000` staying on the last bank | no | none |
 | `Mmc3` | 4 | even/odd pairs at `$8000`, `$A000`, `$C000`, `$E000`: bank select and data (R0-R7; 8 KiB PRG banks in two modes, 2 and 1 KiB CHR banks, CHR A12 inversion), mirroring (ignored on four-screen boards), PRG RAM protect (ignored, plan 21 decision 4), IRQ latch, reload, disable and enable of `Mmc3::IrqCounter` (the Sharp MMC3B/C "new" behaviour), which `Mmc3::A12Watcher` clocks on rising edges of PPU A12 low for 3 M2 cycles | no | 8 KiB, always |
+| `Mmc2` | 9 | by address bits 15-12: `$A000` bits 3-0 the 8 KiB bank at `$8000` (`$A000-$FFFF` the last three); `$B000`/`$C000` bits 4-0 the 4 KiB CHR bank at `$0000` while latch 0 holds `$FD`/`$FE`, `$D000`/`$E000` the same at `$1000` for latch 1 (`Mappers::ChrLatch`, one per half, flipped by the board's own `ppu_read` after the byte is read: latch 0 by `$0FD8`/`$0FE8`, latch 1 by `$1FD8-$1FDF`/`$1FE8-$1FEF`); `$F000` bit 0 the mirroring (0 vertical, 1 horizontal); `$8000-$9FFF` nothing | no | none |
+| `Mmc4` | 10 | `Mmc2`'s, but `$A000` selects a 16 KiB bank at `$8000` (`$C000-$FFFF` the last) and latch 0 responds to `$0FD8-$0FDF`/`$0FE8-$0FEF` | no | 8 KiB, always |
 | `Mmc1` | 1 | a serial port (`Mmc1::SerialPort`) loads Control (mirroring, PRG mode, CHR mode), CHR bank 0, CHR bank 1 and PRG bank, five writes each; bit 7 resets; a write on the cycle after another is ignored unless it resets; SUROM's 512 KiB take the outer bank from CHR bank 0 bit 4 | no | 8 KiB, off while PRG bank bit 4 is set |
 
 Every register starts at 0 (plan 19, decision 6), except MMC1's Control, which starts at `$0C` as after a reset (plan
-20, decision 4). MMC3's mirroring is the header's until `$A000` is written.
+20, decision 4); MMC2 and MMC4's latches start at `$FE` (plan 47, decision 4). MMC3's mirroring is the header's until
+`$A000` is written, MMC2 and MMC4's until `$F000`.
 
 ### Controllers
 
@@ -738,7 +742,7 @@ most calls.
 | `lib/ruby/nes/cartridge.rb` | `Ruby::Nes::Cartridge` | the loaded cartridge (header, PRG, CHR) |
 | `lib/ruby/nes/cartridge/` | `Ruby::Nes::Cartridge::Header`, `::HeaderCorrections`, `::Loader`, errors | iNES parsing, known bad headers corrected |
 | `lib/ruby/nes/mappers.rb` | `Ruby::Nes::Mappers` | `Mappers.build` factory |
-| `lib/ruby/nes/mappers/` | `Ruby::Nes::Mappers::BankWindows`, `::Base`, `::Nrom`, `::Uxrom`, `::Cnrom`, `::Axrom`, `::Gxrom`, `::ColorDreams`, `::Bnrom`, `::Nina001`, `::Mapper34`, `::Camerica`, `::Mmc1`, `::Mmc3` | the windows a board shows a memory through, the board base, then one file per board (`Mapper34` picks one of mapper 34's two) |
+| `lib/ruby/nes/mappers/` | `Ruby::Nes::Mappers::BankWindows`, `::Base`, `::Nrom`, `::Uxrom`, `::Cnrom`, `::Axrom`, `::Gxrom`, `::ColorDreams`, `::Bnrom`, `::Nina001`, `::Mapper34`, `::Camerica`, `::Mmc1`, `::Mmc3`, `::ChrLatch`, `::Mmc2`, `::Mmc4` | the windows a board shows a memory through, the board base, then one file per board (`Mapper34` picks one of mapper 34's two) and MMC2 and MMC4's CHR latch |
 | `lib/ruby/nes/mappers/mmc1/` | `Ruby::Nes::Mappers::Mmc1::SerialPort` | MMC1's serial load port |
 | `lib/ruby/nes/mappers/mmc3/` | `Ruby::Nes::Mappers::Mmc3::IrqCounter`, `::A12Watcher` | MMC3's scanline counter and the A12 filter that clocks it |
 | `lib/ruby/nes/cpu_bus.rb` | `Ruby::Nes::CpuBus` | CPU address decoding, RAM, open bus |
@@ -1073,3 +1077,6 @@ presentation, in a frontend).
 | 142 | 2026-12-09 | Mapper 71 keeps the header's mirroring until a write to `$9000-$9FFF`, whose bit 4 then selects the lower (0) or upper (1) single screen; a write anywhere else in `$8000-$FFFF` selects the 16 KiB bank | FCEUX's rule, which the page describes, serves Fire Hawk's board and the others without a submapper; the polarity and the bank's decoding follow FCEUX and Nestopia, Mesen2 having the screens the other way (plan 46, decisions 3 and 6) | When a Fire Hawk dump can check the polarity |
 | 143 | 2026-12-09 | The test ROM manifest lists collections, each pinned at its commit with its own sources; Holy Mapperel's ROMs come from the user's fork `bvicenzo/holy-mapperel`, whose `release-0.02/` is the upstream release asset extracted unmodified, and its on-screen result is read by `HolyMapperel::Report` | The upstream repository holds only the source and its release is a 7-Zip archive; the zlib licence allows redistribution, and file-by-file fetching keeps the harness without an archive tool, in CI too (plan 46, decision 4) | — |
 | 144 | 2026-12-10 | A dump known by the CRC32 of its PRG ROM followed by its CHR ROM loads with its iNES 1.0 header corrected (`Cartridge::HeaderCorrections`, applied by `Cartridge::Loader`); a NES 2.0 header is kept; the table holds Bee 52 (`6C93377C`), vertical mirroring | Bee 52's dump declares horizontal mirroring, but the game writes two nametables side by side and selects nametable 1 mid-frame; Mesen2's database, keyed by the same CRC32, lists it as `v`, and a recording of the real game matches vertical. Mesen2's loader hashes the data after the header and the trainer and consults its database only for non-NES 2.0 headers; it also hashes bytes after the CHR ROM, which the Loader drops (no known dump has them) (plan 50, decision 1) | When NES 2.0 headers are read |
+| 145 | 2026-12-10 | MMC2 (9) and MMC4 (10) watch their own `ppu_read`: the byte is read through the bank in use, then the latch of the address's half (address bit 12) sees the address; no PPU hook, and the other boards unchanged | Every pattern fetch, the sprites' dummy fetches of tile `$FF` included, already reaches the board through `PpuBus#read` in order and on its dot, as MMC3's A12 watch uses it; the page: "the latch is updated *after* either pattern table byte is fetched" (plan 47, decision 1) | — |
+| 146 | 2026-12-10 | Only reads flip MMC2 and MMC4's latches (pattern fetches and PPUDATA reads); writes and v left on the bus (`ppu_address`) do not; both latches start at `$FE` and every register at 0 | The pages say "PPU reads" and nothing of the power-up state; Mesen2 watches every address change and starts the latches at `$FE`; a game meets the latch through its fetches (plan 47, decisions 3 and 4) | If a game or a test ROM shows otherwise |
+| 147 | 2026-12-10 | One `Mappers::ChrLatch` per half of the pattern tables, with its trigger rows (`FIRST_ROW` for MMC2's latch 0, `EVERY_ROW` otherwise); `Mmc4 < Mmc2` with its PRG banking, PRG RAM and latch 0's rows | The pages' "latch 0" and "latch 1": MMC2's asymmetry becomes data, not a branch; "For the rest of the registers, see MMC2" (plan 47, decisions 5 and 7) | — |
