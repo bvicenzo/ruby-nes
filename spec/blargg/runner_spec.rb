@@ -10,7 +10,8 @@
 # build (MMC1), sprite_hit_tests_2005.10.05 01-11, sprite_overflow_tests 1-5, ppu_open_bus, cpu_dummy_reads, mmc3_test_2
 # 1-3 and 5 (MMC3, plan 21), with the APU (plan 22) apu_test 1-6, apu_reset, cpu_interrupts_v2's singles and multi-test
 # build, instr_timing 1-2 and instr_misc's 04-dummy_reads_apu, and with the DMC (plan 23) apu_test 7-8 and apu_reset's
-# works_immediately; every ROM's result, failures included, is in docs/test-roms.md.
+# works_immediately, and Holy Mapperel on every board it passes (plan 46); every ROM's result, failures included, is in
+# docs/test-roms.md.
 # The 2005 suites report through $F8 (Blargg::LegacyReport), 1 meaning passed (a program that reports that way is also
 # given its report); cpu_dummy_reads only on screen (Blargg::ScreenReport). Each context's cartridge is the ROM its
 # `test_rom:` names. They take seconds each, so they are tagged `slow: true` and run only with SLOW=1 (plan 12, decision
@@ -654,6 +655,129 @@ RSpec.describe Blargg::Runner do
       context 'and it is 5-MMC3', :slow, test_rom: 'mmc3_test_2/rom_singles/5-MMC3.nes' do
         it 'passes' do
           expect(runner.run).to have_attributes(state: :finished, code: 0x00)
+        end
+      end
+    end
+
+    # Holy Mapperel (plan 46, decision 4) finds the board it runs on and checks every bank, the RAMs and the mirroring;
+    # its result is only on screen (HolyMapperel::Report): the board it detected on the first line and, as the fourth,
+    # "DETAILED TEST RESULT: 0000" when every test passed. One ROM per iNES 1.0 header it passes with: its other builds
+    # differ only in NES 2.0 fields, which the emulator does not read. MMC1's SNROM and MMC3 fail theirs
+    # (docs/test-roms.md).
+    context 'when the program is a ROM of Holy Mapperel' do
+      let(:rom_path) { RSpec.current_example.metadata[:test_rom] }
+      let(:cartridge) { Ruby::Nes::Cartridge::Loader.from_file(test_rom_path(rom_path)) }
+      let(:frame_limit) { Blargg::Runner::FRAME_LIMIT }
+
+      context 'and it is built for NROM' do
+        context 'and its CHR is ROM', :slow, test_rom: 'release-0.02/testroms/M0_P32K_C8K_V.nes' do
+          it 'passes, finding that board', :aggregate_failures do
+            outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+            expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+            expect(outcome.text.lines.first.chomp).to eq('000 NROM')
+          end
+        end
+
+        context 'and its CHR is RAM', :slow, test_rom: 'release-0.02/testroms/M0_P32K_CR8K_V.nes' do
+          it 'passes, finding that board', :aggregate_failures do
+            outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+            expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+            expect(outcome.text.lines.first.chomp).to eq('000 NROM')
+          end
+        end
+      end
+
+      context 'and it is built for MMC1' do
+        context 'and the board is SJROM' do
+          context 'and it has no battery', :slow, test_rom: 'release-0.02/testroms/M1_P128K_C32K.nes' do
+            it 'passes, finding that board', :aggregate_failures do
+              outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+              expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+              expect(outcome.text.lines.first.chomp).to eq('001 SJROM (MMC1)')
+            end
+          end
+
+          context 'and it has a battery', :slow, test_rom: 'release-0.02/testroms/M1_P128K_C32K_S8K.nes' do
+            it 'passes, finding that board', :aggregate_failures do
+              outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+              expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+              expect(outcome.text.lines.first.chomp).to eq('001 SJROM (MMC1)')
+            end
+          end
+        end
+
+        context 'and the board is SKROM' do
+          context 'and it has no battery', :slow, test_rom: 'release-0.02/testroms/M1_P128K_C128K.nes' do
+            it 'passes, finding that board', :aggregate_failures do
+              outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+              expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+              expect(outcome.text.lines.first.chomp).to eq('001 SKROM (MMC1)')
+            end
+          end
+
+          context 'and it has a battery', :slow, test_rom: 'release-0.02/testroms/M1_P128K_C128K_S8K.nes' do
+            it 'passes, finding that board', :aggregate_failures do
+              outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+              expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+              expect(outcome.text.lines.first.chomp).to eq('001 SKROM (MMC1)')
+            end
+          end
+        end
+
+        context 'and the board is SUROM', :slow, test_rom: 'release-0.02/testroms/M1_P512K_S8K.nes' do
+          it 'passes, finding that board', :aggregate_failures do
+            outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+            expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+            expect(outcome.text.lines.first.chomp).to eq('001 SUROM (MMC1)')
+          end
+        end
+      end
+
+      context 'and it is built for a UxROM board', :slow, test_rom: 'release-0.02/testroms/M2_P128K_V.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('002 UNROM')
+        end
+      end
+
+      context 'and it is built for a CNROM board', :slow, test_rom: 'release-0.02/testroms/M3_P32K_C32K_H.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('003 CNROM')
+        end
+      end
+
+      context 'and it is built for an AxROM board', :slow, test_rom: 'release-0.02/testroms/M7_P128K.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('007 ANROM')
+        end
+      end
+
+      context 'and it is built for Color Dreams', :slow, test_rom: 'release-0.02/testroms/M11_P64K_C64K_V.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('011 COLOR DREAMS')
+        end
+      end
+
+      context 'and it is built for a BNROM board', :slow, test_rom: 'release-0.02/testroms/M34_P128K_H.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('034 BNROM')
+        end
+      end
+
+      context 'and it is built for a GxROM board', :slow, test_rom: 'release-0.02/testroms/M66_P64K_C16K_V.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('066 MHROM')
         end
       end
     end

@@ -7,12 +7,19 @@ require_relative 'mappers/nrom'
 require_relative 'mappers/uxrom'
 require_relative 'mappers/cnrom'
 require_relative 'mappers/axrom'
+require_relative 'mappers/gxrom'
+require_relative 'mappers/color_dreams'
+require_relative 'mappers/bnrom'
+require_relative 'mappers/nina001'
+require_relative 'mappers/mapper34'
+require_relative 'mappers/camerica'
 require_relative 'mappers/mmc1'
 require_relative 'mappers/mmc3'
 
 module Ruby
   module Nes
-    # The cartridge boards (https://www.nesdev.org/wiki/Mapper), one class per iNES mapper number. Every board answers
+    # The cartridge boards (https://www.nesdev.org/wiki/Mapper), one class per iNES mapper number, or for mapper 34 the
+    # choice between its two boards (Mapper34). Every board answers
     # the same interface (docs/architecture.md, Mapper interface):
     #
     # - cpu_read(address, data_bus) -> the byte left on the CPU data bus; `data_bus` itself when the board does not
@@ -39,7 +46,18 @@ module Ruby
       # The cartridge's mapper number has no board here yet.
       class UnsupportedMapper < Error; end
 
-      BOARDS = { 0 => Nrom, 1 => Mmc1, 2 => Uxrom, 3 => Cnrom, 4 => Mmc3, 7 => Axrom }.freeze
+      BOARDS = {
+        0 => Nrom,
+        1 => Mmc1,
+        2 => Uxrom,
+        3 => Cnrom,
+        4 => Mmc3,
+        7 => Axrom,
+        11 => ColorDreams,
+        34 => Mapper34,
+        66 => Gxrom,
+        71 => Camerica
+      }.freeze
 
       # The board for the cartridge's mapper number, built with its memories. Raises InvalidCartridge when the
       # cartridge has no PRG ROM (the iNES page does not define a PRG ROM size of 0) or memories its board does not

@@ -71,6 +71,41 @@ RSpec.describe Ruby::Nes::Mappers do
           expect(described_class.build(cartridge)).to be_a(Ruby::Nes::Mappers::Axrom)
         end
       end
+
+      context 'and its mapper is 11' do
+        let(:cartridge) { Cartridges.build(prg_rom: Array.new(32_768, 0xEA), mirroring: :vertical, mapper_number: 11) }
+
+        it 'returns a Color Dreams board built from the cartridge' do
+          expect(described_class.build(cartridge))
+            .to be_a(Ruby::Nes::Mappers::ColorDreams).and have_attributes(mirroring: :vertical)
+        end
+      end
+
+      context 'and its mapper is 34' do
+        let(:cartridge) { Cartridges.build(prg_rom: Array.new(32_768, 0xEA), chr_rom: [], mapper_number: 34) }
+
+        it 'returns the board mapper 34 picks for the cartridge' do
+          expect(described_class.build(cartridge)).to be_a(Ruby::Nes::Mappers::Bnrom)
+        end
+      end
+
+      context 'and its mapper is 66' do
+        let(:cartridge) { Cartridges.build(prg_rom: Array.new(32_768, 0xEA), mirroring: :vertical, mapper_number: 66) }
+
+        it 'returns a GxROM board built from the cartridge' do
+          expect(described_class.build(cartridge))
+            .to be_a(Ruby::Nes::Mappers::Gxrom).and have_attributes(mirroring: :vertical)
+        end
+      end
+
+      context 'and its mapper is 71' do
+        let(:cartridge) { Cartridges.build(chr_rom: [], mirroring: :vertical, mapper_number: 71) }
+
+        it 'returns a Camerica board built from the cartridge' do
+          expect(described_class.build(cartridge))
+            .to be_a(Ruby::Nes::Mappers::Camerica).and have_attributes(mirroring: :vertical)
+        end
+      end
     end
   end
 end

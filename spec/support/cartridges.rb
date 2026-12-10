@@ -11,6 +11,11 @@
 module Cartridges
   PRG_ROM_SIZE = 16_384
   CHR_ROM_SIZE = 8_192
+  # tagged_prg_banks: a 32 KiB bank's halves, the tag of the upper one, and the byte everywhere else, all bits set so
+  # that a write there meets no bus conflict (https://www.nesdev.org/wiki/Bus_conflict).
+  BANK_HALF_SIZE = 16_384
+  UPPER_HALF_TAG = 0x20
+  ALL_BITS_SET = 0xFF
   # NOP, what PRG ROM holds wherever a spec puts nothing.
   NO_OPERATION = 0xEA
   # The 16 KiB of PRG ROM appear at $8000 and again at $C000 (https://www.nesdev.org/wiki/NROM).
@@ -74,6 +79,13 @@ module Cartridges
   # A memory of `count` banks of `size` bytes in which every byte holds its bank's number, so whatever a window shows
   # reads as the number of the bank behind it: `numbered_banks(count: 16, size: 16_384)` is 256 KiB of PRG ROM.
   def self.numbered_banks(count:, size:) = Array.new(count) { |bank| Array.new(size, bank) }.flatten
+
+  # `count` banks of 32 KiB of PRG ROM, all $FF (so a write meets no bus conflict) but a tag in the middle: bank n holds
+  # n at $BFFF and $20 + n at $C000, so the two halves of the bank a board shows at $8000-$FFFF read back.
+  def self.tagged_prg_banks(count:)
+    padding = Array.new(BANK_HALF_SIZE - 1, ALL_BITS_SET)
+    Array.new(count) { |bank| [*padding, bank, UPPER_HALF_TAG + bank, *padding] }.flatten
+  end
 
   # An NROM cartridge whose program starts at $8000, the reset vector, and whose NMI and IRQ vectors point at the
   # interrupt handler at $9000 (RTI unless given). The rest of PRG ROM is NOP. Another `mapper_number` puts the same

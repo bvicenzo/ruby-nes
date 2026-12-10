@@ -24,11 +24,8 @@ module Ruby
 
         private
 
-        # The PRG ROM drives the byte at `address` while the CPU writes `value`; the board latches what both agree on.
-        def write_register(address, value)
-          rom_byte = cpu_read(address, value)
-          select_chr_bank(CHR_START, value & rom_byte, CHR_AREA_SIZE) # glossary: bitwise-and
-        end
+        # The board latches what the CPU and the PRG ROM agree on.
+        def write_register(address, value) = select_chr_bank(CHR_START, bus_conflict(address, value), CHR_AREA_SIZE)
       end
     end
   end
