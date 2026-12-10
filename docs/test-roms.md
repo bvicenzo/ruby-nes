@@ -229,5 +229,5 @@ MMC3 fail the WRAM digit (Known gaps: PRG RAM protection).
 | `M66_P64K_C16K_V.nes` | 0000, "066 MHROM" | 4 | In the suite. |
 
 Bee 52 (the user's dump, mapper 71, never committed) runs on `Mappers::Camerica`; Holy Mapperel has no mapper 71
-build. It plays, but parts of its screens draw with the wrong graphics: the title's credits, and cut-out sky in play
-(Known gaps: Bee 52's mid-frame splits; plan 50).
+build. Its dump declares horizontal mirroring, which drew the title's credits over the Camerica logo and cut sky into
+the trees in play; the game needs vertical, and the loader corrects it by the data's CRC32 (decision 144, plan 50).
