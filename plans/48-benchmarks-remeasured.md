@@ -2,7 +2,8 @@
 
 **Status:** todo
 
-**Depends on:** 47 (the last of the plans that change the hot path: 44's filter, 45's PPU, 46 and 47's boards)
+**Depends on:** 47 (the last of the plans that change the hot path: 44's filter, 45's PPU, 46 and 47's boards; 47
+left the PPU and the other boards untouched, plan 47 decision 1)
 
 ## Goal
 

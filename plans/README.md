@@ -77,7 +77,7 @@ Conventions (see also `CLAUDE.md`):
 | 44 | [The picture in fullscreen, scanlines and a CRT filter](44-crt-filter.md) | 43 | done |
 | 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | done |
 | 46 | [More boards: the discrete-logic mappers](46-discrete-mappers.md) | 41 | done |
-| 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | todo |
+| 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | done |
 | 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | todo |
 | 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | todo |
 | 50 | [Bee 52's mirroring](50-bee-52-mirroring.md) | 46 | done |
@@ -128,7 +128,7 @@ and can go before 35.
   without a second pad only a Game Over's SAVE reaches its save.
 - The screen kept awake on macOS (`IOPMAssertionCreateWithName`) and Windows (`SetThreadExecutionState`), and through
   the desktop portal for Flatpak and Snap (plan 42, decision 3).
-- MMC5, MMC2/MMC4, NES 2.0 extended fields beyond detection.
+- MMC5, NES 2.0 extended fields beyond detection.
 - PAL timing.
 - Ractors — discarded: CPU, PPU and APU are coupled at cycle granularity, so message passing would cost more than it
   saves. Revisit only if profiling finds a separable stage (e.g. audio presentation).
