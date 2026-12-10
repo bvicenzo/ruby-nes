@@ -757,6 +757,32 @@ RSpec.describe Blargg::Runner do
         end
       end
 
+      context 'and it is built for an MMC2 board', :slow, test_rom: 'release-0.02/testroms/M9_P128K_C64K.nes' do
+        it 'passes, finding that board', :aggregate_failures do
+          outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+          expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+          expect(outcome.text.lines.first.chomp).to eq('009 PNROM (MMC2)')
+        end
+      end
+
+      context 'and it is built for an MMC4 board' do
+        context 'and it has no battery', :slow, test_rom: 'release-0.02/testroms/M10_P128K_C64K_W8K.nes' do
+          it 'passes, finding that board', :aggregate_failures do
+            outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+            expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+            expect(outcome.text.lines.first.chomp).to eq('010 F*ROM (MMC4)')
+          end
+        end
+
+        context 'and it has a battery', :slow, test_rom: 'release-0.02/testroms/M10_P128K_C64K_S8K.nes' do
+          it 'passes, finding that board', :aggregate_failures do
+            outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run
+            expect(outcome).to have_attributes(state: :finished, code: HolyMapperel::Report::PASSED)
+            expect(outcome.text.lines.first.chomp).to eq('010 F*ROM (MMC4)')
+          end
+        end
+      end
+
       context 'and it is built for Color Dreams', :slow, test_rom: 'release-0.02/testroms/M11_P64K_C64K_V.nes' do
         it 'passes, finding that board', :aggregate_failures do
           outcome = described_class.new(console, frame_limit:, report: HolyMapperel::Report.new(console)).run

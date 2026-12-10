@@ -128,6 +128,9 @@ collections:
       release-0.02/testroms/M4_P256K_C256K.nes: 278041824af3a0530d6a1367fa1a1d3bb544d2dd1e97ad8372673f7fe0379b17
       release-0.02/testroms/M7_P128K.nes: e4a63a3e290e7cf3eb8539d7144a4a26cc448dcc4c06d4e865642f6f10c13afb
       release-0.02/testroms/M7_P128K_CR8K.nes: 4aa0050f36ae17e17701506821e5147df5b843bcdf2827468fa9c66e4b7ac1ba
+      release-0.02/testroms/M9_P128K_C64K.nes: 19ab7c11d4b68a88e37d76d83c9076785fa87e68da4b21ab5a8f5cd32dac7696
+      release-0.02/testroms/M10_P128K_C64K_S8K.nes: adcb2f6e4b67795a99ea0515cf71e3ef30f1b37e5a42643048342e19a14b33b7
+      release-0.02/testroms/M10_P128K_C64K_W8K.nes: 8fd3397559d50f36823ec1b4a15d4795cfa5a43d5334a463e45480cf894e4898
       release-0.02/testroms/M11_P64K_C64K_V.nes: ce96c35263788dec062aed329d951b351415a48bd1681cd7c6eb7328a342c321
       release-0.02/testroms/M11_P64K_CR32K_V.nes: 17a5e37065b314bbddd9ba934db723d39b559d993014caf6f2d6de0d59c5663f
       release-0.02/testroms/M34_P128K_CR8K_H.nes: cb00e7b0092000b272f1c5bc341038da45031d44993d1a1abde864b5eafb1d85
