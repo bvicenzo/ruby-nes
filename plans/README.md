@@ -76,10 +76,11 @@ Conventions (see also `CLAUDE.md`):
 | 43 | [Fullscreen](43-fullscreen.md) | 41 | done |
 | 44 | [The picture in fullscreen, scanlines and a CRT filter](44-crt-filter.md) | 43 | done |
 | 45 | [A PPU fidelity pass](45-ppu-fidelity-pass.md) | 41 | done |
-| 46 | [More boards: the discrete-logic mappers](46-discrete-mappers.md) | 41 | todo |
+| 46 | [More boards: the discrete-logic mappers](46-discrete-mappers.md) | 41 | done |
 | 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | todo |
 | 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | todo |
 | 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | todo |
+| 50 | [Bee 52's mid-frame splits](50-bee-52-mid-frame-splits.md) | 46 | todo |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
