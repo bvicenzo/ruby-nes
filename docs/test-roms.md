@@ -1,8 +1,14 @@
 # Test ROMs
 
-The community test ROMs the suite runs, fetched by `bundle exec rake test_roms:fetch` from a pinned commit of
-[christopherpow/nes-test-roms](https://github.com/christopherpow/nes-test-roms) and checked by SHA-256
-(`spec/fixtures/test_roms.yml`, plan 02). They are never committed.
+The community test ROMs the suite runs, fetched by `bundle exec rake test_roms:fetch` from pinned commits of two
+collections and checked by SHA-256 (`spec/fixtures/test_roms.yml`, plans 02 and 46). They are never committed.
+
+- [christopherpow/nes-test-roms](https://github.com/christopherpow/nes-test-roms), with the user's public fork
+  `bvicenzo/nes-test-roms` as a fallback source: nestest and blargg's suites.
+- Holy Mapperel by Damian Yerrick ([pinobatch/holy-mapperel](https://github.com/pinobatch/holy-mapperel), zlib License),
+  a mapper test. Its repository holds only the source and its ROMs are a 7-Zip release asset, so they come from the
+  user's fork [bvicenzo/holy-mapperel](https://github.com/bvicenzo/holy-mapperel), whose `release-0.02/` folder is
+  `holy-mapperel-bin-0.02.7z` extracted unmodified, with a note on its origin (plan 46, decision 4).
 
 ## How they run
 
@@ -19,13 +25,21 @@ The community test ROMs the suite runs, fetched by `bundle exec rake test_roms:f
 - **blargg's older shell** (`cpu_dummy_reads`) writes nothing at `$6000`: its text console draws on nametable 0 with
   ASCII tiles and ends with a line `Passed`, `Failed` or `Error <code>`. `Blargg::ScreenReport` reads that line through
   the console's PPU bus (plan 19); `rake blargg:run` picks it for that ROM.
+- **Holy Mapperel** finds the board it runs on, checks that every PRG and CHR bank is reachable, the RAMs and the
+  mirroring, and draws the result on nametable 0 over a few frames, in a font with the letters A-Z at tiles `$01-$1A`
+  and the rest at ASCII codes: the board it detected ("066 MHROM"), the sizes, and "DETAILED TEST RESULT:" with "4
+  digits: WRAM, PRG ROM, IRQ, and CHR ROM/RAM. Zero is normal" (its README), printed in hexadecimal (`src/main.s`'s
+  `puthex`; "C0DE" when a test never writes its byte). `HolyMapperel::Report` (`spec/support/holy_mapperel/`) reads
+  the four digits, which mean the lines above are drawn too; `Blargg::Runner` runs it like the others, and
+  `rake blargg:run` picks it for `release-0.02/`.
 - The ROMs that must pass are examples of `spec/blargg/runner_spec.rb`, tagged `slow: true`: they run with `SLOW=1`
   and always in CI's `test-roms` job, under YJIT (plan 12, decision 6). The others are recorded here.
 
 The single-test builds run here are NROM boards, `cpu_dummy_reads.nes` a CNROM one (plan 19), the multi-test builds
 (`all_instrs.nes`, `official_only.nes`, `ppu_vbl_nmi.nes`, `cpu_interrupts.nes`) MMC1 ones (plan 20) and
 `mmc3_test_2`'s singles MMC3 ones (plan 21). The collection
-has no multi-mapper ROM such as Holy Mapperel at the pinned commit (plan 19, decision 9). Two more MMC1 ROMs are in the
+has no multi-mapper ROM such as Holy Mapperel at the pinned commit (plan 19, decision 9); plan 46 takes it from its
+own collection. Two more MMC1 ROMs are in the
 collection and not run: `MMC1_A12/mmc1_a12.nes` is interactive (it reads the joypad and reports nothing automatically)
 and `instr_timing.nes`, the multi-test build of the two `instr_timing` singles run since plan 22.
 
@@ -175,3 +189,45 @@ under YJIT. The failures of plans 12, 14 and 20 above for these ROMs are superse
 Super Mario Bros. 3 (the user's dump, `roms/smb3.nes`, never committed) reaches the title screen, its menu, the world
 map and world 1-1 headless; a slow `local_rom:` example of `Console#run_frame` plays into 1-1 with a scripted input and
 checks that the status bar stays still (pixel for pixel, the timer's ones digit aside) through 100 frames of scrolling.
+
+Plan 46, 2026-12-09, the discrete-logic boards, with Holy Mapperel (`release-0.02/testroms/`): every build for a
+board the emulator has. All have NES 2.0 headers, which the emulator reads as iNES 1.0, so builds that differ only in
+NES 2.0 fields (CHR RAM and PRG RAM sizes) run the same; the slow suite runs one passing build per iNES 1.0 header
+("In the suite"), and `rake blargg:run` runs any of them. Frames under YJIT, until the result line. MMC1's SNROM and
+MMC3 fail the WRAM digit (Known gaps: PRG RAM protection).
+
+| ROM | Result | Frames | Notes |
+|---|---|---|---|
+| `M0_P32K_C8K_V.nes` | 0000, "000 NROM" | 79 | In the suite. |
+| `M0_P32K_CR8K_V.nes` | 0000, "000 NROM" | 150 | In the suite (CHR RAM). |
+| `M0_P32K_CR32K_V.nes` | 0000, "000 NROM" | 150 | Asks for 32 KiB of CHR RAM in NES 2.0 fields; read as the 8 KiB of `CR8K`. |
+| `M1_P128K_C32K.nes` | 0000, "001 SJROM (MMC1)" | 80 | In the suite. |
+| `M1_P128K_C32K_S8K.nes` | 0000, "001 SJROM (MMC1)" | 80 | In the suite (battery). |
+| `M1_P128K_C32K_W8K.nes` | 0000, "001 SJROM (MMC1)" | 80 | The iNES 1.0 header of `C32K`; PRG RAM in NES 2.0 fields. |
+| `M1_P128K_C128K.nes` | 0000, "001 SKROM (MMC1)" | 80 | In the suite. |
+| `M1_P128K_C128K_S8K.nes` | 0000, "001 SKROM (MMC1)" | 80 | In the suite (battery). |
+| `M1_P128K_C128K_W8K.nes` | 0000, "001 SKROM (MMC1)" | 80 | The iNES 1.0 header of `C128K`. |
+| `M1_P128K.nes` | 4000, "001 SNROM (MMC1)" | 151 | SNROM's PRG RAM disable through the CHR bank registers' bit 4 is not emulated (Known gaps: PRG RAM protection). |
+| `M1_P128K_CR8K.nes` | 4000, "001 SNROM (MMC1)" | 151 | The same. |
+| `M1_P512K_S8K.nes` | 0000, "001 SUROM (MMC1)" | 154 | In the suite: the 512 KiB outer bank. |
+| `M1_P512K_S32K.nes` | 0000, "001 SUROM (MMC1)" | 154 | Asks for 32 KiB of PRG RAM in NES 2.0 fields; the emulator has 8. |
+| `M1_P512K_CR8K_S8K.nes` | 0000, "001 SUROM (MMC1)" | 154 | The iNES 1.0 header of `S8K`. |
+| `M1_P512K_CR8K_S32K.nes` | 0000, "001 SUROM (MMC1)" | 154 | The iNES 1.0 header of `S8K`. |
+| `M2_P128K_V.nes` | 0000, "002 UNROM" | 75 | In the suite. |
+| `M2_P128K_CR8K_V.nes` | 0000, "002 UNROM" | 75 | The iNES 1.0 header of `M2_P128K_V`. |
+| `M3_P32K_C32K_H.nes` | 0000, "003 CNROM" | 4 | In the suite. |
+| `M4_P128K.nes` | 2000, "004 TNROM (MMC3)" | 152 | `$A001`, PRG RAM protect, is ignored (plan 21, decision 4). |
+| `M4_P128K_CR8K.nes` | 2000, "004 TNROM (MMC3)" | 152 | The same. |
+| `M4_P128K_CR32K.nes` | 2000, "004 TNROM (MMC3)" | 152 | The same. |
+| `M4_P256K_C256K.nes` | 2000, "004 TSROM (MMC3)" | 87 | The same. |
+| `M7_P128K.nes` | 0000, "007 ANROM" | 75 | In the suite. |
+| `M7_P128K_CR8K.nes` | 0000, "007 ANROM" | 75 | The iNES 1.0 header of `M7_P128K`. |
+| `M11_P64K_C64K_V.nes` | 0000, "011 COLOR DREAMS" | 4 | In the suite; no bus conflicts (plan 46, decision 2). |
+| `M11_P64K_CR32K_V.nes` | 0000, "034 BNROM" | 75 | Detected as BNROM, not Color Dreams: it asks for 32 KiB of CHR RAM in NES 2.0 fields, which the emulator does not read (it gives 8 KiB). Out of scope (decision 3). |
+| `M34_P128K_H.nes` | 0000, "034 BNROM" | 75 | In the suite; CHR RAM, so BNROM (decision 3). Holy Mapperel has no NINA-001 build. |
+| `M34_P128K_CR8K_H.nes` | 0000, "034 BNROM" | 75 | The iNES 1.0 header of `M34_P128K_H`. |
+| `M66_P64K_C16K_V.nes` | 0000, "066 MHROM" | 4 | In the suite. |
+
+Bee 52 (the user's dump, mapper 71, never committed) runs on `Mappers::Camerica`; Holy Mapperel has no mapper 71
+build. It plays, but parts of its screens draw with the wrong graphics: the title's credits, and cut-out sky in play
+(Known gaps: Bee 52's mid-frame splits; plan 50).

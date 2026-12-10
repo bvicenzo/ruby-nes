@@ -1050,3 +1050,16 @@ state is cached.
 Building a console takes 1-3 ms, restoring a preview state about 4 ms, composing the menu's frame 0.56 ms and hashing
 a frame buffer 0.43 ms. The browser's loop run headless over `roms/` takes 11-12 ms a menu frame with the preview
 running live, within a frame's 16.7 ms.
+
+### 2026-12-09 — Plan 46: the discrete-logic boards — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 +YJIT; `ruby --yjit bench/frame.rb`, alternating the base commit (1014ab6) and the plan's tree, 6 rounds each.
+
+| Configuration | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 | Mean | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|---|---|---|
+| base (1014ab6) | 95.8 | 90.4 | 88.8 | 88.9 | 89.7 | 91.7 | 90.9 | f0903fbc59bf | 10369a5b40df |
+| plan 46 | 83.4 | 91.3 | 91.9 | 94.0 | 91.6 | 87.5 | 90.0 | f0903fbc59bf | 10369a5b40df |
+
+Noise: the mean is 1.0% lower, all of it the tree's first round, and the median 1.6% higher. Nothing NROM or MMC3 runs
+changed (the new boards are files of their own; `Base` only gained the private `bus_conflict`, CNROM's), and the
+digests are unchanged.
