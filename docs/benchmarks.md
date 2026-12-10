@@ -24,6 +24,87 @@ zero). Each configuration and variant runs in a process of its own.
 
 ## Findings
 
+### Plan 48: remeasured after plans 42-47 (2026-12-10)
+
+On the user's Linux laptop (i7-1185G7), Ruby 4.0.10 rebuilt from source with both JITs; the conditions, the build
+and the A/B are in the Results section "Plan 48: the machine, the build and the A/B since plan 41". The earlier
+interpreter, ZJIT and nestest tables come from the Mac (i5-8257U, Ruby 4.0.9), so they compare as ratios only.
+
+| Workload | interpreter | yjit | zjit | ZJIT / YJIT | Mac, plan 26 (2026-11-24): ZJIT / YJIT |
+|---|---|---|---|---|---|
+| nestest (MHz) | 3.15 | 15.64 | 6.54 | 0.42 | 0.52 (1.92 / 10.99 / 5.67) |
+| Frames, SMB3 world 1-1 (fps) | 26.9 | 88.7 | 70.8 | 0.80 | 0.66 (18.0 / 65.0 / 42.7) |
+| Window, nestest unpaced (fps) | 34.5 | 133.1 | 62.4 | 0.47 | — |
+
+**Plans 42-47: at most 1-2% under YJIT, nothing measurable otherwise.** Against `f9273dc`, with unchanged digests,
+the frames moved -1.6% without a JIT (inside its ±9% pairs) and +0.1% under ZJIT. Under YJIT, 6 rounds: the mean
+-0.6%, the median -1.6%, and 5 of the 6 pairs between -1.0% and -3.5%; the sixth (+6.7%) came from one low base run.
+Plan 45's PPU pass, the only one on the frame's path, had measured 0.6% under YJIT; plan 46's boards nothing; plans
+44 and 47 leave the core's path alone. Two runs on the precompiled Ruby cannot separate the builds at this noise
+(Results). YJIT stays at about 148% of real time on this machine (89-96 fps since 2026-11-25).
+
+**ZJIT closed part of the gap on frames, not on the CPU alone.** On frames it runs at 80% of YJIT's speed (66% on the
+Mac with 4.0.9); on nestest at 42%. Its statistics over 660 frames (`ruby --zjit --zjit-stats bench/frame.rb
+--warm-up-frames 600 --frames 60 --runs 1`, a shorter workload than the tables', so its digests differ) show where it
+falls back to the interpreter's generic paths:
+
+| Counter | Count | Where |
+|---|---|---|
+| Dynamic sends, call site without a profile (`send_without_block_no_profiles`) | 126.7 million (90% of dynamic sends) | methods compiled after 5 profiled calls, some of whose call sites had not run yet; `--zjit-num-profiles=50` gives +13.5% (Results) |
+| `getivar` fallbacks, `not_monomorphic` | 63.0 million | not located yet |
+| `invokesuper`, not optimized | 12.9 million | `Mappers::Mmc3#ppu_read` (and `#ppu_write`), which watch A12 and call `super`: one per pattern fetch |
+| `Integer#===` not inlined | 23.6 million | the two-level `case` of `Cpu::Dispatch#execute` (plan 10) |
+| `Array#[]=`, `Float#+`, `Integer#>>` not inlined | 42.6, 20.0 and 9.0 million | the frame buffer and the PPU's arrays, the audio resampler, shifts by a varying amount |
+
+Side exits are rare (7.4 million for 2.5 billion type guards, 0.3%). Without stats the same workload runs at about
+71 fps.
+
+**Where the time goes.** One vernier profile per JIT, 200 frames after the 1200 warm-up frames of `bench:frames`'s
+workload (`rake bench:profile`'s, with every method's self samples grouped by namespace; decision 5 for ZJIT). The
+groups and the method lists below come from the same profile; `rake bench:profile`'s own run agreed within a point.
+
+| Component | yjit | zjit |
+|---|---|---|
+| PPU, its bus and the boards' pattern reads | 68.1% | 50.3% |
+| CPU, CPU bus and the boards' PRG reads | 15.1% | 25.0% |
+| Console (`Console#run_frame`, the loop between sync points) | 7.2% | 5.3% |
+| APU and audio | 5.9% | 7.2% |
+| Core methods (`Array#[]=`, `Integer#===`, `Float#+`, `Comparable#clamp`…) | 3.7% | 12.2% |
+
+The hottest methods under YJIT: `Mappers::Base#ppu_read` 9.3%, `Ppu::Renderer#run_dots` 8.4%, `Renderer#run_tile`
+8.2%, `PixelComposer#draw_background_tile` 7.6%, `Console#run_frame` 7.2%, `Renderer#fetch_tile` 6.9%,
+`BackgroundFetcher#fetch_attribute` 3.3%, `Cpu#step` 2.4%, `CpuBus#read` 2.3%, `Base#cpu_read` 1.8%, `PpuBus#read`
+1.6%, `Audio::Resampler#add_level` 1.5%, `Mmc3#ppu_read` 1.5%, `PpuBus::Nametables#read` 1.3%,
+`Nametables#vram_index` 1.3%, `SpriteEvaluation#select_sprites` 1.3%, `Renderer#background_window` 1.2%,
+`Cpu::Dispatch#execute` 1.2%, `BackgroundFetcher#fetch_pattern_low` 1.1%, `BackgroundFetcher#fetch_pattern_high`
+1.0%: the background pipeline of plan 30, as before.
+
+Under ZJIT: `Renderer#run_dots` 7.4%, `Mmc3#ppu_read` 6.7%, `Cpu#step` 5.4%, `Console#run_frame` 5.3%, `Array#[]=`
+4.3%, `Renderer#run_tile` 3.8%, `PpuBus::Nametables#read` 3.7%, `Cpu::Dispatch#execute` 3.4%,
+`InterruptLines#pending` 2.8%, `PixelComposer#draw_background_tile` 2.6%, `CpuBus#read` 2.6%,
+`InterruptLines#acknowledge` 1.9%, `SpriteRenderer#run_slot` 1.9%, `Renderer#background_window` 1.8%,
+`SpriteEvaluation#select_sprites` 1.8%, `PpuBus#read` 1.5%, `Integer#===` 1.5%, `Base#ppu_read` 1.4%,
+`Renderer#fetch_tile` 1.3%, `Base#cpu_read` 1.3%. The CPU's dispatch weighs about three times what it does under YJIT
+(3.4% against 1.2%), and the interrupt poll (`pending` and `acknowledge`, 4.7%) several times more: under YJIT neither
+method reaches the top 25 (under 0.8% each). The self samples of the pattern read moved from `Base#ppu_read` to
+`Mmc3#ppu_read`, but the pair is a smaller share under ZJIT (8.1% against 10.8%): that `super` costs ZJIT time is a
+hypothesis, the shift may be only what each JIT inlines.
+
+**The interrupt poll costs every instruction under YJIT too.** `bench:variants`'s `interrupt_poll_inline` reads
++16.1% under YJIT (its spread was 9.6%; 3 more alternating rounds against the baseline gave +14.6%, +16.1% and +14.2%,
+spreads under 1%), +20.5% without a JIT and +9.3% under ZJIT. Plan 25 read +5.5% under YJIT on a nestest the APU
+dominated then (4.3 MHz against 15.64 now, plans 29 and 33 having shortened the APU's catch-up). The variant still
+carries plan 10's rules, without plan 22's exceptions (CLI/SEI/PLP, early branch poll, DMA, hijack, skipped poll),
+and also inlines the stall cycles' addition, so it is not a candidate as it is: it bounds what the poll's calls cost
+per step when nothing is pending, which architecture decision 13 (0% to +6% in plan 10) no longer describes. The
+other variants keep their verdicts:
+`dispatch_lambda_table` -12.7% under YJIT and +8.3% under ZJIT, the memory containers slower everywhere,
+`bits_helpers` +2.2% under YJIT and -6.4% under ZJIT.
+
+**Next step: plan 51, ZJIT's fallbacks** (plan 48, decision 6). YJIT needs nothing to keep real time; the study's
+interest is in what ZJIT shows: the `super` on the pattern reads, the polymorphic instance variables, the interrupt
+poll's calls when nothing is pending, and the profiling depth, each measured under both JITs with unchanged digests.
+
 ### Plan 31: the sprites and the horizontal blank (2026-11-23)
 
 The same frame workload, with the same digests in every configuration and run: f0903fbc59bf (frame), 10369a5b40df
@@ -1063,3 +1144,163 @@ ruby 4.0.10 +YJIT; `ruby --yjit bench/frame.rb`, alternating the base commit (10
 Noise: the mean is 1.0% lower, all of it the tree's first round, and the median 1.6% higher. Nothing NROM or MMC3 runs
 changed (the new boards are files of their own; `Base` only gained the private `bus_conflict`, CNROM's), and the
 digests are unchanged.
+
+### 2026-12-10 — Plan 48: the machine, the build and the A/B since plan 41
+
+The user's Linux laptop: 11th Gen Intel Core i7-1185G7 @ 3.00GHz, Linux 7.3.6, on mains power, `intel_pstate` with
+the `powersave` governor and power-profiles-daemon's `performance` profile, nothing else running (an emulator left
+open in another terminal had first cost about 20%: 70-72 fps instead of 89-95). The six tables after this section
+were written by `rake bench:cpu`, `bench:variants` and `bench:frames`, which name the machine `x86_64-pc-linux` (they
+read the CPU's name with macOS's `sysctl`). They were run twice, the first session's spreads reaching 7.4% (CPU,
+interpreter) and 14.4% (frames, YJIT); the Findings quote the second. Its CPU and frame tables are within 3.4%; its
+variants table has rows above 3% (YJIT's `interrupt_poll_inline` at 9.6%), which agree with the first session's
+within a few points; that variant was measured again alone (Findings). The 3% rule of decision 3 applies to the
+tables the Findings quote.
+
+**The build.** Until this plan the laptop ran mise's precompiled Ruby 4.0.10 (`--enable-yjit` only: `--zjit` ran the
+interpreter). It was rebuilt from source with `--enable-yjit --enable-zjit` (and ruby-build's `--enable-shared`),
+same version and revision. Measured on the precompiled binary just before:
+
+| Workload | interpreter | yjit |
+|---|---|---|
+| Frames (fps) | 26.6 | 95.2, 89.1 |
+| nestest (MHz) | 2.95 | 15.87 |
+
+The source build's tables read frames 24.4-26.9 and 88.7-89.4, nestest 2.93-3.15 and 15.45-15.64; YJIT's first
+precompiled run (95.2) is above every source-build run, its second inside them. Two runs cannot separate the builds
+at this noise. The one configure difference that could matter is `--enable-shared` (Ruby's code in `libruby.so`,
+called through the PLT).
+
+**The A/B.** A worktree at `f9273dc` (plan 41 done; the core as plan 33 left it, which the 2026-11-25 table measured)
+against the plan's tree (`abf7895`, after plans 42-47), on the rebuilt Ruby, `ruby [--yjit | --zjit] bench/frame.rb`
+and `bench/cpu.rb` in alternating processes: 4 rounds of frames, 3 of nestest, base first in each pair; after the
+review, 2 more rounds of YJIT's frames.
+
+| Workload | Configuration | f9273dc, each round | Mean | Plan 48's tree, each round | Mean | Change |
+|---|---|---|---|---|---|---|
+| Frames (fps) | interpreter | 27.2, 25.5, 27.2, 25.9 | 26.4 | 27.1, 27.2, 24.7, 25.0 | 26.0 | -1.6% |
+| Frames (fps) | yjit | 92.2, 89.2, 91.9, 84.5, 98.4, 91.2 | 91.2 | 90.0, 88.3, 90.9, 90.2, 95.0, 89.6 | 90.7 | -0.6% |
+| Frames (fps) | zjit | 71.7, 71.4, 71.1, 71.4 | 71.4 | 71.5, 70.9, 71.6, 71.6 | 71.4 | +0.1% |
+| nestest (MHz) | interpreter | 2.91, 2.82, 2.86 | 2.87 | 2.78, 3.00, 2.79 | 2.86 | -0.3% |
+| nestest (MHz) | yjit | 15.89, 16.06, 16.10 | 16.01 | 16.39, 16.69, 16.70 | 16.60 | +3.6% |
+| nestest (MHz) | zjit | 6.59, 6.62, 6.48 | 6.56 | 6.56, 6.62, 6.56 | 6.58 | +0.2% |
+
+Every frame run printed f0903fbc59bf / 10369a5b40df on both sides. The interpreter's pairs went from -9.0% to +6.8%
+(spreads up to 9.7%). YJIT's frame pairs: -2.4, -1.0, -1.1, +6.7, -3.5 and -1.8%; the medians 91.6 and 90.1 fps
+(-1.6%). YJIT's nestest gain held in each pair (+3.2% to +3.9%), although the tree's third run spread 32.1% within
+its own 5 runs (its median is what the table shows), and no file on its path changed (`Mappers::Base` only gained
+the private `bus_conflict`): code placement or drift, not a change of the CPU.
+
+**`rake bench:frontends`** (it prints its table): `ruby 4.0.10 +PRISM [x86_64-linux]`, nestest in the raylib window
+at 3×, unpaced, 600 frames, medians.
+
+| Backend | JIT | Present (ms) | Frame (ms) | Frames per second |
+|---|---|---|---|---|
+| raylib | interpreter | 0.44 | 29.02 | 34.5 |
+| raylib | yjit | 0.31 | 7.51 | 133.1 |
+| raylib | zjit | 0.36 | 16.03 | 62.4 |
+
+YJIT's 7.51 ms is inside the two states plan 44 saw on this machine (6.5 and 7.9 ms).
+
+**ZJIT's options** (plan 48, decision 4: the tables use the defaults; this is a probe, not a recommendation of the
+release notes). `bench/frame.rb` under `--zjit` and two values of `--zjit-num-profiles` (the profiled calls before a
+method compiles, default 5), alternating, 3 rounds; digests unchanged in every run:
+
+| Option | Round 1 | Round 2 | Round 3 | Mean | Change |
+|---|---|---|---|---|---|
+| defaults | 70.8 | 70.0 | 71.4 | 70.7 | — |
+| `--zjit-num-profiles=20` | 77.7 | 78.6 | 78.5 | 78.3 | +10.7% |
+| `--zjit-num-profiles=50` | 80.3 | 80.2 | 80.3 | 80.3 | +13.5% |
+
+A first, single round with `--zjit-call-threshold=200` read 49.5 fps and with 1000 (and 50 profiles) 54.0: compiling
+later costs more than it gains.
+
+### 2026-12-10 — CPU baseline (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 2.93 | 164% | 7.4% | — |
+| yjit | baseline | 15.45 | 863% | 2.2% | — |
+| zjit | baseline | 6.52 | 364% | 0.8% | — |
+
+### 2026-12-10 — CPU variants (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 2.96 | 165% | 0.2% | — |
+| interpreter | dispatch_lambda_table | 2.90 | 162% | 2.4% | -1.9% |
+| interpreter | memory_string | 2.85 | 159% | 0.9% | -3.5% |
+| interpreter | memory_io_buffer | 2.76 | 154% | 0.9% | -6.6% |
+| interpreter | bits_helpers | 2.79 | 156% | 0.1% | -5.6% |
+| interpreter | interrupt_poll_inline | 3.65 | 204% | 0.5% | +23.4% |
+| yjit | baseline | 15.95 | 891% | 0.5% | — |
+| yjit | dispatch_lambda_table | 14.17 | 791% | 0.4% | -11.2% |
+| yjit | memory_string | 15.24 | 852% | 3.6% | -4.4% |
+| yjit | memory_io_buffer | 12.48 | 697% | 0.5% | -21.8% |
+| yjit | bits_helpers | 16.32 | 912% | 0.8% | +2.3% |
+| yjit | interrupt_poll_inline | 18.76 | 1048% | 0.3% | +17.6% |
+| zjit | baseline | 5.95 | 333% | 3.6% | — |
+| zjit | dispatch_lambda_table | 6.40 | 358% | 5.1% | +7.5% |
+| zjit | memory_string | 5.96 | 333% | 4.2% | +0.1% |
+| zjit | memory_io_buffer | 5.40 | 302% | 2.7% | -9.3% |
+| zjit | bits_helpers | 5.62 | 314% | 6.3% | -5.7% |
+| zjit | interrupt_poll_inline | 6.60 | 369% | 2.0% | +10.9% |
+
+### 2026-12-10 — Frames — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 24.4 | 41.0 | 41% | 4.4% | f0903fbc59bf | 10369a5b40df |
+| yjit | 89.4 | 11.2 | 149% | 14.4% | f0903fbc59bf | 10369a5b40df |
+| zjit | 70.9 | 14.1 | 118% | 3.3% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-10 — CPU baseline (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 3.15 | 176% | 3.4% | — |
+| yjit | baseline | 15.64 | 874% | 2.6% | — |
+| zjit | baseline | 6.54 | 366% | 0.4% | — |
+
+### 2026-12-10 — CPU variants (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 3.00 | 168% | 1.4% | — |
+| interpreter | dispatch_lambda_table | 3.05 | 170% | 3.9% | +1.6% |
+| interpreter | memory_string | 2.90 | 162% | 2.5% | -3.5% |
+| interpreter | memory_io_buffer | 2.84 | 159% | 0.6% | -5.4% |
+| interpreter | bits_helpers | 2.72 | 152% | 1.0% | -9.3% |
+| interpreter | interrupt_poll_inline | 3.62 | 202% | 5.3% | +20.5% |
+| yjit | baseline | 15.92 | 889% | 1.0% | — |
+| yjit | dispatch_lambda_table | 13.91 | 777% | 0.6% | -12.7% |
+| yjit | memory_string | 15.17 | 847% | 1.1% | -4.7% |
+| yjit | memory_io_buffer | 12.53 | 700% | 0.2% | -21.3% |
+| yjit | bits_helpers | 16.27 | 909% | 0.8% | +2.2% |
+| yjit | interrupt_poll_inline | 18.49 | 1033% | 9.6% | +16.1% |
+| zjit | baseline | 6.47 | 361% | 0.6% | — |
+| zjit | dispatch_lambda_table | 7.00 | 391% | 0.7% | +8.3% |
+| zjit | memory_string | 6.30 | 352% | 2.9% | -2.7% |
+| zjit | memory_io_buffer | 5.85 | 327% | 3.9% | -9.6% |
+| zjit | bits_helpers | 6.05 | 338% | 2.7% | -6.4% |
+| zjit | interrupt_poll_inline | 7.07 | 395% | 4.1% | +9.3% |
+
+### 2026-12-10 — Frames — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 26.9 | 37.1 | 45% | 2.8% | f0903fbc59bf | 10369a5b40df |
+| yjit | 88.7 | 11.3 | 148% | 1.1% | f0903fbc59bf | 10369a5b40df |
+| zjit | 70.8 | 14.1 | 118% | 3.2% | f0903fbc59bf | 10369a5b40df |
