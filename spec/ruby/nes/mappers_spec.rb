@@ -72,6 +72,24 @@ RSpec.describe Ruby::Nes::Mappers do
         end
       end
 
+      context 'and its mapper is 9' do
+        let(:cartridge) { Cartridges.build(prg_rom: Array.new(131_072, 0xEA), mirroring: :vertical, mapper_number: 9) }
+
+        it 'returns an MMC2 board built from the cartridge' do
+          expect(described_class.build(cartridge))
+            .to be_an_instance_of(Ruby::Nes::Mappers::Mmc2).and have_attributes(mirroring: :vertical)
+        end
+      end
+
+      context 'and its mapper is 10' do
+        let(:cartridge) { Cartridges.build(prg_rom: Array.new(262_144, 0xEA), mirroring: :vertical, mapper_number: 10) }
+
+        it 'returns an MMC4 board built from the cartridge' do
+          expect(described_class.build(cartridge))
+            .to be_an_instance_of(Ruby::Nes::Mappers::Mmc4).and have_attributes(mirroring: :vertical)
+        end
+      end
+
       context 'and its mapper is 11' do
         let(:cartridge) { Cartridges.build(prg_rom: Array.new(32_768, 0xEA), mirroring: :vertical, mapper_number: 11) }
 

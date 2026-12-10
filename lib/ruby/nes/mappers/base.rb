@@ -18,7 +18,8 @@ module Ruby
       # decision 8); a battery flag on a board without PRG RAM saves nothing. Nothing answers $4020-$5FFF. No CHR ROM
       # means 8 KiB of CHR RAM (iNES page: CHR ROM size 0 "means the board uses CHR RAM"). Mirroring is the header's
       # until a board changes it; flags 6 bit 3 asks for four-screen VRAM, whatever the mirroring bit says (plan 21,
-      # decision 7), until a board that controls its mirroring (AxROM, MMC1, Camerica) sets its own; MMC3 keeps it.
+      # decision 7), until a board that controls its mirroring (AxROM, MMC1, MMC2, MMC4, Camerica) sets its own; MMC3
+      # keeps it.
       # Every board is handed the CPU (`cpu=`: MMC1's clock, MMC3's IRQ line), the PPU (`ppu=`: MMC3's A12 clock) and
       # the register sync that catches the PPU up before a register write (`register_sync=`; plan 20 decision 1, plan 21
       # decisions 2 and 6). The PPU bus's nametables give themselves to the board (`nametables=`), which tells them

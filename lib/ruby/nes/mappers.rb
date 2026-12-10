@@ -15,6 +15,9 @@ require_relative 'mappers/mapper34'
 require_relative 'mappers/camerica'
 require_relative 'mappers/mmc1'
 require_relative 'mappers/mmc3'
+require_relative 'mappers/chr_latch'
+require_relative 'mappers/mmc2'
+require_relative 'mappers/mmc4'
 
 module Ruby
   module Nes
@@ -31,6 +34,7 @@ module Ruby
     #                                  :horizontal, :vertical, :single_screen_lower, :single_screen_upper or
     #                                  :four_screen.
     # - ppu_address(address)        -> the PPU left `address` on its bus (v outside rendering); MMC3 watches A12.
+    #                                  MMC2 and MMC4 watch their own ppu_read instead (their CHR latches).
     # - cpu=, ppu=, register_sync=  -> the CPU (MMC1's clock, MMC3's IRQ line), the PPU (MMC3's A12 clock) and the
     #                                  Console::PpuRegisterSync that catches the PPU up before a register write.
     #
@@ -53,6 +57,8 @@ module Ruby
         3 => Cnrom,
         4 => Mmc3,
         7 => Axrom,
+        9 => Mmc2,
+        10 => Mmc4,
         11 => ColorDreams,
         34 => Mapper34,
         66 => Gxrom,

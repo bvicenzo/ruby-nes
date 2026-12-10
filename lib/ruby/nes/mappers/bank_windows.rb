@@ -11,7 +11,8 @@ module Ruby
       # A bank past the end of the memory wraps around it, one window-sized piece at a time: a convention (plan 19,
       # decision 5) that matches a board whose memory lacks the upper address lines when its size is a power of two, as
       # on every licensed board, and that keeps the pieces of a memory that is not (80 KiB cpu_interrupts.nes, plan 20,
-      # decision 9) inside it. Selection happens on register writes, off the hot path.
+      # decision 9) inside it. Selection happens on register writes, off the hot path, and on MMC2 and MMC4's latch
+      # triggers, rare reads of tiles $FD and $FE (ChrLatch).
       class BankWindows
         attr_reader :offsets
 
