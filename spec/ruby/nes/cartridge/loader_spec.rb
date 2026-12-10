@@ -57,16 +57,37 @@ RSpec.describe Ruby::Nes::Cartridge::Loader do
               ].join
             end
 
-            it 'returns the PRG ROM and the CHR ROM in order, with no trainer, frozen', :aggregate_failures do
-              cartridge = described_class.from_bytes(image)
+            context 'and no known dump has that data' do
+              it 'returns the PRG ROM and the CHR ROM in order, with no trainer, frozen', :aggregate_failures do
+                cartridge = described_class.from_bytes(image)
 
-              expect(cartridge).to have_attributes(
-                header: an_object_having_attributes(prg_rom_size: 16_384, chr_rom_size: 8_192),
-                prg_rom: Array.new(16_384, 0xA0),
-                chr_rom: Array.new(8_192, 0xC0),
-                trainer: []
-              )
-              expect([cartridge.prg_rom, cartridge.chr_rom, cartridge.trainer]).to all(be_frozen)
+                unchanged_header = an_object_having_attributes(
+                  prg_rom_size: 16_384,
+                  chr_rom_size: 8_192,
+                  mirroring: :horizontal
+                )
+
+                expect(cartridge).to have_attributes(
+                  header: unchanged_header,
+                  prg_rom: Array.new(16_384, 0xA0),
+                  chr_rom: Array.new(8_192, 0xC0),
+                  trainer: []
+                )
+                expect([cartridge.prg_rom, cartridge.chr_rom, cartridge.trainer]).to all(be_frozen)
+              end
+            end
+
+            # $C2F3ED71 is Zlib.crc32 of the image's data, $A0 x16384 followed by $C0 x8192.
+            context 'and a known dump has that data' do
+              let(:header_corrections) { Ruby::Nes::Cartridge::HeaderCorrections.new({ 0xC2F3ED71 => { mirroring: :vertical } }) }
+
+              before { stub_const("#{described_class}::HEADER_CORRECTIONS", header_corrections) }
+
+              it "loads it with the known dump's header" do
+                header = described_class.from_bytes(image).header
+
+                expect(header).to have_attributes(mirroring: :vertical, prg_rom_size: 16_384)
+              end
             end
           end
 
@@ -191,6 +212,18 @@ RSpec.describe Ruby::Nes::Cartridge::Loader do
             prg_rom: have_attributes(size: 262_144),
             chr_rom: have_attributes(size: 131_072),
             trainer: []
+          )
+        end
+      end
+
+      # The user's own dump (never committed): its header (4E 45 53 1A 04 00 70 40) declares horizontal mirroring, but
+      # its data, CRC32 $6C93377C, is Bee 52's, which Mesen2's database lists as vertical (plan 50).
+      context 'and it is the Bee 52 (USA) dump', local_rom: 'Bee 52 (USA) (Unl).nes' do
+        it 'corrects its mirroring to vertical' do
+          expect(described_class.from_file(local_rom_path('Bee 52 (USA) (Unl).nes'))).to have_attributes(
+            header: an_object_having_attributes(mapper_number: 71, mirroring: :vertical),
+            prg_rom: have_attributes(size: 65_536),
+            chr_rom: []
           )
         end
       end

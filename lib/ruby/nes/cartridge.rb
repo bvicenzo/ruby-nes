@@ -21,4 +21,5 @@ module Ruby
 end
 
 require_relative 'cartridge/header'
+require_relative 'cartridge/header_corrections'
 require_relative 'cartridge/loader'

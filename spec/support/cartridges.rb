@@ -47,7 +47,8 @@ module Cartridges
     mirroring: :horizontal,
     mapper_number: 0,
     alternative_nametables: false,
-    battery: false
+    battery: false,
+    nes2: false
   )
     header = Ruby::Nes::Cartridge::Header.new(
       prg_rom_size: prg_rom.size,
@@ -56,7 +57,7 @@ module Cartridges
       battery:,
       trainer: false,
       alternative_nametables:,
-      nes2: false,
+      nes2:,
       mapper_number:
     )
 

@@ -5,8 +5,10 @@ module Ruby
     class Cartridge
       # Reads an iNES image into a Cartridge. The image is laid out as header, trainer (when the header says so),
       # PRG ROM, then CHR ROM (https://www.nesdev.org/wiki/INES). Bytes after the declared sizes (PlayChoice data, a
-      # title) are ignored.
+      # title) are ignored. A dump known to carry a wrong header loads with it corrected (HeaderCorrections, plan 50).
       module Loader
+        HEADER_CORRECTIONS = HeaderCorrections.new
+
         # A missing or unreadable file raises Ruby's own Errno error, which already names the path.
         def self.from_file(path) = from_bytes(File.binread(path))
 
@@ -17,6 +19,7 @@ module Ruby
           ensure_complete(image, Header::SIZE + section_sizes.sum)
 
           trainer, prg_rom, chr_rom = sections(image, section_sizes)
+          header = HEADER_CORRECTIONS.apply(header, prg_rom:, chr_rom:)
           Cartridge.new(header:, prg_rom:, chr_rom:, trainer:)
         end
 
