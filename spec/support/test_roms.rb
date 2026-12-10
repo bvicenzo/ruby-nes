@@ -13,6 +13,7 @@ module TestRoms
 end
 
 require_relative 'test_roms/entry'
+require_relative 'test_roms/collection'
 require_relative 'test_roms/manifest'
 require_relative 'test_roms/downloader'
 require_relative 'test_roms/sources'

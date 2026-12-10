@@ -15,10 +15,11 @@ RSpec.describe TestRoms::Requirement do
     let(:log_checksum) { Digest::SHA256.hexdigest(log_content) }
     let(:nestest_rom) { TestRoms::Entry.new(path: 'other/nestest.nes', checksum: rom_checksum) }
     let(:nestest_log) { TestRoms::Entry.new(path: 'other/nestest.log', checksum: log_checksum) }
-    let(:manifest) do
-      TestRoms::Manifest
+    let(:collection) do
+      TestRoms::Collection
         .new(commit: '95d8f621', sources: ['https://upstream.example/roms'], entries: [nestest_rom, nestest_log])
     end
+    let(:manifest) { TestRoms::Manifest.new(collections: [collection]) }
 
     before do
       FileUtils.mkdir_p(File.join(directory, 'other'))
@@ -58,9 +59,10 @@ RSpec.describe TestRoms::Requirement do
     subject(:requirement) { described_class.new(manifest:, directory: '/fixtures/test_roms') }
 
     let(:nestest_rom) { TestRoms::Entry.new(path: 'other/nestest.nes', checksum: 'aaaa') }
-    let(:manifest) do
-      TestRoms::Manifest.new(commit: '95d8f621', sources: ['https://upstream.example/roms'], entries: [nestest_rom])
+    let(:collection) do
+      TestRoms::Collection.new(commit: '95d8f621', sources: ['https://upstream.example/roms'], entries: [nestest_rom])
     end
+    let(:manifest) { TestRoms::Manifest.new(collections: [collection]) }
 
     context 'when a declaration is not a path' do
       it 'raises an UnknownRomError asking for the ROM paths' do
@@ -85,9 +87,10 @@ RSpec.describe TestRoms::Requirement do
     subject(:requirement) { described_class.new(manifest:, directory: '/fixtures/test_roms') }
 
     let(:nestest_rom) { TestRoms::Entry.new(path: 'other/nestest.nes', checksum: 'aaaa') }
-    let(:manifest) do
-      TestRoms::Manifest.new(commit: '95d8f621', sources: ['https://upstream.example/roms'], entries: [nestest_rom])
+    let(:collection) do
+      TestRoms::Collection.new(commit: '95d8f621', sources: ['https://upstream.example/roms'], entries: [nestest_rom])
     end
+    let(:manifest) { TestRoms::Manifest.new(collections: [collection]) }
 
     context 'when the path is not listed' do
       it { expect { requirement.path_of('other/nestset.nes') }.to raise_error(TestRoms::UnknownRomError) }

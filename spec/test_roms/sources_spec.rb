@@ -12,7 +12,8 @@ RSpec.describe TestRoms::Sources do
     let(:mirror_url) { 'https://mirror.example/roms/95d8f621/other/nestest.nes' }
     let(:downloader) { instance_double(TestRoms::Downloader) }
     let(:source_list) { ['https://upstream.example/roms', 'https://mirror.example/roms'] }
-    let(:manifest) { TestRoms::Manifest.new(commit: '95d8f621', sources: source_list, entries: [nestest]) }
+    let(:collection) { TestRoms::Collection.new(commit: '95d8f621', sources: source_list, entries: [nestest]) }
+    let(:manifest) { TestRoms::Manifest.new(collections: [collection]) }
 
     context 'when no source delivers matching content' do
       before do
