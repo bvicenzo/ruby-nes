@@ -1,19 +1,17 @@
 # frozen_string_literal: true
 
+require_relative '../nametable_text'
+
 module Blargg
   # What a ROM built with blargg's older shell (cpu_dummy_reads) reports. It writes nothing at $6000: its text console
   # draws on nametable 0 with tiles whose numbers are ASCII codes (console.s fills the nametable with $20, the space),
   # and the program ends with a line "Passed", "Failed" or "Error <code>" (shell.inc's exit, testing.s's
   # tests_passed), then loops forever. A line only reaches the nametable whole, when its newline flushes it, so a
-  # result line on screen means the run is over. Same interface as Report, for Runner; read through the console's PPU
-  # bus, with no side effect.
+  # result line on screen means the run is over. Same interface as Report, for Runner; read through NametableText, its
+  # tiles as ASCII codes.
   class ScreenReport
     # The suites of the manifest that report this way.
     SUITES = %w[cpu_dummy_reads/].freeze
-    # Nametable 0: 30 rows of 32 tiles (https://www.nesdev.org/wiki/PPU_nametables).
-    NAMETABLE_START = 0x2000
-    COLUMNS = 32
-    ROWS = 30
     PASSED_LINE = 'Passed'
     FAILED_LINE = 'Failed'
     ERROR_LINE = /\AError (?<code>\d+)\z/
@@ -21,7 +19,7 @@ module Blargg
     FAILED = 1
 
     def initialize(console)
-      @ppu_bus = console.ppu_bus
+      @nametable = NametableText.new(console, &:chr)
     end
 
     # :running or :finished.
@@ -44,12 +42,6 @@ module Blargg
 
     private
 
-    def lines = Array.new(ROWS) { |row| row_text(row) }.reject(&:empty?)
-
-    # Strips the console's spaces and the zero tiles of a nametable nothing drew on.
-    def row_text(row)
-      row_start = NAMETABLE_START + (row * COLUMNS)
-      Array.new(COLUMNS) { |column| @ppu_bus.read(row_start + column) }.pack('C*').strip
-    end
+    def lines = @nametable.lines
   end
 end
