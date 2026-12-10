@@ -80,7 +80,7 @@ Conventions (see also `CLAUDE.md`):
 | 47 | [MMC2 and MMC4](47-mmc2-and-mmc4.md) | 46 | todo |
 | 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | todo |
 | 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | todo |
-| 50 | [Bee 52's mid-frame splits](50-bee-52-mid-frame-splits.md) | 46 | todo |
+| 50 | [Bee 52's mirroring](50-bee-52-mirroring.md) | 46 | done |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
