@@ -98,8 +98,10 @@ Settled with the user on 2026-12-09.
    dump of it is at hand to check.
 7. **NINA-001's writes to $7FFD-$7FFF** catch the PPU up before switching CHR (`register_sync`), as writes to
    $8000-$FFFF do, and land in PRG RAM too.
-8. **An old board Holy Mapperel fails** (MMC1, MMC3, UxROM, AxROM) **is not fixed here**: a Known gaps row, and its
-   result recorded in `docs/test-roms.md` instead of an example. Only the ROMs that pass join the slow suite.
+8. **An old board Holy Mapperel fails is not fixed here**: a Known gaps row, and its result recorded in
+   `docs/test-roms.md` instead of an example. Only the ROMs that pass join the slow suite. *Amended:* the plan listed
+   MMC1, MMC3, UxROM and AxROM as candidates; UxROM and AxROM pass, and only MMC1's SNROM and MMC3 fail, on the WRAM
+   digit (Known gaps: PRG RAM protection).
 
 ## Tasks
 
@@ -124,7 +126,8 @@ Settled with the user on 2026-12-09.
 - [x] Each new board passes its specs; 11, 34 (BNROM) and 66 pass Holy Mapperel in the slow suite.
 - [x] Bee 52 plays its first minutes (the user checks); the ROM list no longer greys it out. *Amended:* it plays, the
       board's writes checked, but parts of its screens draw with the wrong pattern table: a mid-frame split lands
-      late (Known gaps: Bee 52's mid-frame splits), left to plan 50.
+      late, left to plan 50. Plan 50 found the real cause: the dump's header declares horizontal mirroring for a
+      game that needs vertical, corrected at load (decision 144).
 - [x] `SLOW=1 RUBYOPT=--yjit bundle exec rake` green, `bench:frames` unchanged (NROM/MMC3 untouched), branch coverage
       of each new board, rubocop clean.
 
@@ -141,7 +144,7 @@ Settled with the user on 2026-12-09.
   PRG RAM protection).
 - **Amended decisions:** 3 and 6 (mapper 71's bank decoding and screen polarity follow FCEUX and Nestopia, Mesen2
   having the screens the other way), and the task on Holy Mapperel's ROMs.
-- **Bee 52** runs; its mid-frame splits go to plan 50.
+- **Bee 52** runs; what looked like late mid-frame splits went to plan 50, which traced it to the dump's mirroring.
 - The benchmark is unchanged (mean within noise, same digests); architecture decisions 140-143.
 
 ## References
