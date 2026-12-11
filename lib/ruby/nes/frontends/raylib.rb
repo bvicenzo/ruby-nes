@@ -86,7 +86,8 @@ module Ruby
         UNKNOWN_MONITOR_SCALE = 4
 
         # Attaches the raylib library shipped inside the gem's platform build, once per process. raylib-bindings only
-        # warns when the library cannot be loaded, so a missing file is a LoadError here, before any call.
+        # warns when the library cannot be loaded, so a missing or unopenable library is a LoadError here, before any
+        # call (Frontends::RaylibLibrary.attach).
         def self.load_library
           return if @library_loaded
 
@@ -95,9 +96,7 @@ module Ruby
             host_os: RbConfig::CONFIG['host_os'],
             host_cpu: RbConfig::CONFIG['host_cpu']
           )
-          raise LoadError, "the raylib library is missing: #{path}" unless File.exist?(path)
-
-          ::Raylib.load_lib(path)
+          RaylibLibrary.attach(path, bindings: ::Raylib)
           @library_loaded = true
         end
 
