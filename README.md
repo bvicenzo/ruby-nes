@@ -97,7 +97,9 @@ Not emulated (yet): PAL consoles, and other mappers. The test ROMs the suite run
 ## Installation
 
 Tested on macOS (Intel). Linux should work too: the raylib library ships prebuilt for both, and CI runs the test suite
-on Ubuntu.
+on Ubuntu, the window's specs included, under a virtual display. On Linux, the raylib library also needs
+`libOpenGL.so.0` (the `libopengl0` package on Debian and Ubuntu, part of libglvnd); without it, the window says the
+library could not be opened.
 
 ### 1. A Rust compiler, so Ruby is built with its JITs
 
@@ -499,6 +501,18 @@ CI does: with it, the suite takes about 10 minutes, and without a JIT, over an h
 
 ```bash
 SLOW=1 RUBYOPT=--yjit bundle exec rake
+```
+
+### The window's specs
+
+The specs that open the window, read its picture back from the GPU or talk to D-Bus are tagged `frontend_library:`
+and skipped, with a hint, unless the optional `frontends` group is installed (`bundle config set --local with
+frontends`); the idle inhibition's also need `dbus-daemon`. CI runs them in a job of their own, which fails when any of
+them is left pending. Without a display, run them as it does, under a virtual X server:
+
+```bash
+bundle exec rspec --tag frontend_library                           # with a display
+xvfb-run --auto-servernum bundle exec rspec --tag frontend_library   # without one (the xvfb package)
 ```
 
 ### Benchmarks

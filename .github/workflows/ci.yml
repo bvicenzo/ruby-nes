@@ -97,3 +97,51 @@ jobs:
           SLOW: '1'
           SPEC_OPTS: --format progress
           RUBYOPT: --yjit
+
+  # The window's specs (tagged `frontend_library:`) need the optional `frontends` Gemfile group, which the jobs above
+  # never install, and a display: here a virtual X server and Mesa's software OpenGL (plan 49).
+  window:
+    runs-on: ubuntu-latest
+    # A window or a dbus-daemon that hangs instead of failing would hold the runner for hours; the specs take seconds.
+    timeout-minutes: 10
+    env:
+      # In the job's environment, so setup-ruby's gem cache keys on it (plan 49, decision 4).
+      BUNDLE_WITH: frontends
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # The runner's image has Xvfb, Mesa (llvmpipe, OpenGL 4.5) and dbus-daemon, but not libOpenGL.so.0, which the
+      # raylib library links against.
+      - name: OpenGL dispatch library
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libopengl0
+
+      # The windowed benchmark's examples run nestest.
+      - name: Cache test ROMs
+        uses: actions/cache@v6
+        with:
+          path: spec/fixtures/test_roms
+          key: test-roms-${{ hashFiles('spec/fixtures/test_roms.yml') }}
+
+      - name: Fetch test ROMs
+        run: bundle exec rake test_roms:fetch
+
+      - name: Window specs
+        run: >-
+          xvfb-run --auto-servernum
+          bundle exec rspec --tag frontend_library --format progress --format json --out tmp/window_specs.json
+
+      # rspec passes with pending examples, so a missing gem, dbus-daemon or ROM would leave this job green with nothing
+      # run: it fails on any pending example, or on none run (plan 49, decision 5).
+      - name: No window spec left pending
+        run: |
+          ruby -rjson -e '
+            examples = JSON.parse(File.read("tmp/window_specs.json")).fetch("examples")
+            pending = examples.select { it["status"] == "pending" }
+            pending.each { puts "pending: #{it["full_description"]} (#{it["pending_message"]})" }
+            abort "no window spec ran" if examples.empty?
+            abort "#{pending.size} of #{examples.size} window specs pending" unless pending.empty?
+          '

@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# The windowed backends of plan 17 need gems of the optional `frontends` Gemfile group, never installed in CI. A group
-# that tests one declares the file to load with `frontend_library:`, and the group is skipped, before its own hooks
-# run, when that file cannot be loaded:
+# The windowed backends of plan 17 need gems of the optional `frontends` Gemfile group, which, in CI, only the window
+# job installs (plan 49). A group that tests one declares the file to load with `frontend_library:`, and the group is
+# skipped, before its own hooks run, when that file cannot be loaded:
 #
 #   RSpec.describe 'Ruby::Nes::Frontends::Raylib', frontend_library: 'ruby/nes/frontends/raylib' do
 module FrontendLibraries
