@@ -56,8 +56,9 @@ module Ruby
         CHR_UPPER_HALF_START = 0x1000
         CHR_HALF_AREA_SIZE = 4_096
         CHR_AREA_SIZE = 8_192
-        # The cycle of an IRQ that cannot come: later than any CPU cycle.
-        NEVER = Float::INFINITY
+        # The cycle of an IRQ that cannot come: later than any CPU cycle. An Integer, as Apu::NEVER, so the PPU's
+        # `[event_cycle, irq_cycle].min` compares Integers only (plan 51).
+        NEVER = 2**60
 
         attr_reader :mirroring
         # The CPU, the board's clock (MMC1, plan 20 decision 1); the PPU, A12's clock (MMC3, plan 21 decision 2); the

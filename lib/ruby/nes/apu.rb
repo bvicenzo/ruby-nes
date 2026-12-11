@@ -42,7 +42,7 @@ module Ruby
       FRAME_INTERRUPT_FLAG = 0x40
       DMC_INTERRUPT_FLAG = 0x80
       # The cycle of an event that cannot come, or the quiet ticks of a channel whose clock cannot change its output
-      # (plan 29, decision 6). An Integer, unlike Mappers::Base::NEVER, so the runs' arithmetic stays in Integers on the
+      # (plan 29, decision 6). An Integer, as Mappers::Base::NEVER, so the runs' arithmetic stays in Integers on the
       # hot path; 2**60 cycles is about 20 000 years of NTSC time, and twice it still fits a Fixnum.
       NEVER = 2**60
 

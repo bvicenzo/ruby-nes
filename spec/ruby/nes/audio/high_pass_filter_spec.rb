@@ -64,5 +64,50 @@ RSpec.describe Ruby::Nes::Audio::HighPassFilter do
         expect(filter.filter(0.0)).to eq(0.0)
       end
     end
+
+    context 'when the output falls below the silence floor' do
+      let(:time_constant) { 1 / (2 * Math::PI * cutoff) }
+      let(:sample_period) { 1.0 / sample_rate }
+      let(:alpha) { time_constant / (time_constant + sample_period) }
+      let(:half_floor_input) { Ruby::Nes::Audio::SILENCE_FLOOR / alpha / 2 }
+
+      context 'and it is positive' do
+        it 'outputs exactly 0' do
+          expect(filter.filter(half_floor_input)).to eq(0.0)
+        end
+      end
+
+      context 'and it is negative' do
+        it 'outputs exactly 0' do
+          expect(filter.filter(-half_floor_input)).to eq(0.0)
+        end
+      end
+    end
+
+    context 'when the output has settled to 0 and the same input keeps coming' do
+      let(:level) { 0.3 }
+
+      # Half a second of a constant level: without the floor, the output would be about 1e-122 by then, a Float too
+      # small for Ruby to keep unallocated.
+      before { (sample_rate / 2).times { filter.filter(level) } }
+
+      # The measure itself allocates a few objects (RSpec's matcher); a Float per sample would be a thousand.
+      it 'allocates no object per sample' do
+        expect { 1_000.times { filter.filter(level) } }.to change { GC.stat(:total_allocated_objects) }.by_at_most(60)
+      end
+    end
+
+    context 'when the output is exactly the silence floor' do
+      let(:time_constant) { 1 / (2 * Math::PI * cutoff) }
+      let(:sample_period) { 1.0 / sample_rate }
+      let(:alpha) { time_constant / (time_constant + sample_period) }
+      # At this cut-off and sample rate, alpha × (floor / alpha) rounds back to the floor exactly: the output lands
+      # on it.
+      let(:floor_input) { Ruby::Nes::Audio::SILENCE_FLOOR / alpha }
+
+      it 'outputs the floor unchanged' do
+        expect(filter.filter(floor_input)).to eq(Ruby::Nes::Audio::SILENCE_FLOOR)
+      end
+    end
   end
 end

@@ -193,16 +193,17 @@ module Ruby
         # the same as dot by dot; the reload and Y come from the line. A layer's first visible column is 0, 8 or 256, so
         # each layer shows in the whole tile or in none of it (plan 30, decision 6); a tile the sprite line flags clear
         # holds no sprite pixel, so it is the background alone too (plan 31, decision 1). Unrolled, without a step
-        # lookup or a call per dot (plan 28, decision 6).
+        # lookup or a call per dot (plan 28, decision 6). The sprite test reads the flag without `!`, which ZJIT compiles
+        # for the one class it profiled, true or false (plan 51, decision 5).
         # rubocop:disable-next Metrics/AbcSize
         def run_tile(line, scanline, dot, elapsed_dots)
           reload if (line[dot] & RenderSchedule::RELOAD) != 0 # glossary: flag-set
           x_position = dot - 1
           pixels = x_position < @background_visibility.first_visible_column ? TRANSPARENT : background_window
-          if x_position < @sprite_visibility.first_visible_column || !@occupied_tiles[x_position / OCCUPIED_TILE_WIDTH]
-            @composer.draw_background_tile(pixels, (scanline * WIDTH) + x_position)
-          else
+          if x_position >= @sprite_visibility.first_visible_column && @occupied_tiles[x_position / OCCUPIED_TILE_WIDTH]
             @composer.draw_tile(pixels, x_position, (scanline * WIDTH) + x_position)
+          else
+            @composer.draw_background_tile(pixels, (scanline * WIDTH) + x_position)
           end
           shift_tile
           fetch_tile(elapsed_dots)

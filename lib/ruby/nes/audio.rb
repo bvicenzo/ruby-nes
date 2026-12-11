@@ -10,6 +10,10 @@ module Ruby
       SAMPLE_RATE = 48_000
       BITS_PER_SAMPLE = 16
       CHANNELS = 1
+      # The magnitude below which a filter's output is silence, exactly 0.0: far below one 16-bit step (2**-15), and
+      # far above the Floats too small for Ruby to keep unallocated (below about 1e-77), which a filter's output decays
+      # into under a constant level and which make ZJIT leave its compiled code (plan 51, decision 6).
+      SILENCE_FLOOR = 2.0**-128
 
       # The RC time constant of a first-order filter cutting off at `cutoff` hertz: 1 / (2π × cut-off), in seconds.
       def self.time_constant(cutoff) = 1 / (2 * Math::PI * cutoff)

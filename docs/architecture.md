@@ -115,7 +115,7 @@ device interface above plus:
 | `ppu_address(address)` | the PPU left `address` on its bus without reading or writing: v after a PPUADDR write or a PPUDATA access, outside rendering only, a deliberate divergence from the MMC3 page's "regardless of whether PPU is/is not rendering" (plan 21, decisions 1 and 10); only MMC3 watches it (MMC2 and MMC4's latches watch reads only, plan 47 decision 3) |
 | `cpu=` | takes the CPU: MMC1's clock (its `cycles`, plan 20 decision 1) and MMC3's IRQ line (`assert_irq`/`release_irq`) |
 | `ppu=` | takes the PPU: MMC3's A12 filter reads `Ppu#elapsed_dots` (plan 21, decision 2) |
-| `earliest_irq_cycle(cycle)` | the earliest CPU cycle the PPU's fetches could make the board assert its IRQ, the PPU standing on `cycle`: `Mappers::Base::NEVER` (`Float::INFINITY`) by default, MMC3's from its counter (plan 28, decision 3); `PpuBus` hands it to the PPU's `sync_cycle` |
+| `earliest_irq_cycle(cycle)` | the earliest CPU cycle the PPU's fetches could make the board assert its IRQ, the PPU standing on `cycle`: `Mappers::Base::NEVER` (an Integer, 2**60, as `Apu::NEVER`, plan 51) by default, MMC3's from its counter (plan 28, decision 3); `PpuBus` hands it to the PPU's `sync_cycle` |
 | `register_sync=` | takes `Console::PpuRegisterSync`, whose `catch_up` brings the PPU to the instruction's access cycle before every register write (plan 21, decision 6) |
 | `battery_ram`, `battery_ram=` | a copy of the 8 KiB of PRG RAM, `$6000` first, when the board has PRG RAM and the header the battery flag (iNES flags 6 bit 1), else `nil`; and the bytes of a save copied into it, in the same array the CPU reads. Off the hot path: the window's battery save (plan 34), through `Console#battery_ram` |
 
@@ -247,7 +247,9 @@ calls. `Audio::OutputStage` runs the NES's output circuit on each sample, "A fir
 then "A first-order low-pass filter at 14 kHz" ([APU Mixer](https://www.nesdev.org/wiki/APU_Mixer); the page lists no
 high-pass at 440 Hz), as `Audio::HighPassFilter` and `Audio::LowPassFilter` in the discrete RC form, and rounds the
 result to a signed 16-bit sample (a 0.0-1.0 level leaves the high-pass within (-1, 1), so no clamping) into an
-`Audio::SampleBuffer`, allocated once, which `Console#audio_samples` drains once per frame (about 799 samples). Without
+`Audio::SampleBuffer`, allocated once, which `Console#audio_samples` drains once per frame (about 799 samples). A
+filter's output below `Audio::SILENCE_FLOOR` (2**-128, far below one 16-bit step) is exactly 0.0, so a held level or
+silence settles there instead of decaying into Floats too small for Ruby to keep unallocated (plan 51). Without
 a sample rate the APU has no resampler and mixes nothing (decision 6). The window plays the samples paced by them
 (Frontends, below); the headless run writes them as a WAV file.
 
@@ -815,6 +817,12 @@ Rules on hot paths:
 - No shift by a varying amount: YJIT compiles `Integer#>>` and `#<<` inline only for an amount it has seen, and a
   varying one (fine X, a quadrant) becomes a method call. A multiplication by a power of two from a table, then a
   constant shift, replaces it (plan 30, decisions 7 and 8). Packed values stay below 62 bits, a Fixnum.
+- No value whose class changes after ZJIT profiled it (decision 148). ZJIT compiles a method from its first profiled
+  calls, at boot, specializes each operation on the classes it saw there, and leaves its compiled code (a side exit)
+  whenever another class comes: `!` on a value that is `true` at boot and `false` later (`if`/`unless` test the truth
+  without a class guard), a Float shrinking below the unallocated (flonum) range (`Audio::SILENCE_FLOOR`). Known
+  sites left, each well under 1% of the exits plan 51 removed: `!@length_counter.active?` in `Apu::Pulse` and
+  `Apu::Noise`, `!@sources.zero?` in `Cpu::IrqLine#asserted_at?`.
 
 ## Readability
 
@@ -1080,3 +1088,4 @@ presentation, in a frontend).
 | 145 | 2026-12-10 | MMC2 (9) and MMC4 (10) watch their own `ppu_read`: the byte is read through the bank in use, then the latch of the address's half (address bit 12) sees the address; no PPU hook, and the other boards unchanged | Every pattern fetch, the sprites' dummy fetches of tile `$FF` included, already reaches the board through `PpuBus#read` in order and on its dot, as MMC3's A12 watch uses it; the page: "the latch is updated *after* either pattern table byte is fetched" (plan 47, decision 1) | — |
 | 146 | 2026-12-10 | Only reads flip MMC2 and MMC4's latches (pattern fetches and PPUDATA reads); writes and v left on the bus (`ppu_address`) do not; both latches start at `$FE` and every register at 0 | The pages say "PPU reads" and nothing of the power-up state; Mesen2 watches every address change and starts the latches at `$FE`; a game meets the latch through its fetches (plan 47, decisions 3 and 4) | If a game or a test ROM shows otherwise |
 | 147 | 2026-12-10 | One `Mappers::ChrLatch` per half of the pattern tables, with its trigger rows (`FIRST_ROW` for MMC2's latch 0, `EVERY_ROW` otherwise); `Mmc4 < Mmc2` with its PRG banking, PRG RAM and latch 0's rows | The pages' "latch 0" and "latch 1": MMC2's asymmetry becomes data, not a branch; "For the rest of the registers, see MMC2" (plan 47, decisions 5 and 7) | — |
+| 148 | 2026-12-10 | No value on a hot path changes class after ZJIT profiled it: the poll's `!interrupt_disable_seen?` became `IRQ_VECTOR unless interrupt_disable_seen?`, the renderer's `!occupied` test an `&&`, the counters' `active?` `@count != 0` (which moved their exits to the callers' `!active?`); `Mappers::Base::NEVER` is an Integer, 2**60, as `Apu::NEVER` (decision 81), for consistency; a filter's output below `Audio::SILENCE_FLOOR` (2**-128) is exactly 0.0 | ZJIT compiles from the calls of the boot and leaves its code when another class comes: the poll's `!` met `false` on almost every SMB3 step after `true` at boot, and the filters' state decayed into allocated Floats; together 7.2 million type-guard exits in 660 frames, now 0.22 million; the `[a, b].min` of `Ppu#next_sync_cycle`, which ZJIT 4.0 does not compile whatever the classes, stays. +8.4% frames under ZJIT, +1.1% under YJIT (plan 51, step 1). The poll at rest (+1.1% frames, +7.0% nestest under ZJIT) and the MMC3's read by name instead of `super` (+2.3%) were measured and not kept (plan 51, decision 1) | — |

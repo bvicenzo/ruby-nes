@@ -89,8 +89,9 @@ module Ruby
           poll_cycle = cycle - POLL_DELAY_CYCLES - @early_poll_cycles
           if @nmi_detector.pending_before?(poll_cycle)
             NMI_VECTOR
-          elsif !interrupt_disable_seen? && @irq_line.asserted_at?(poll_cycle)
-            IRQ_VECTOR
+          elsif @irq_line.asserted_at?(poll_cycle)
+            # `unless`, not `!`: ZJIT compiles `!` for the class it profiled, and I is set at boot (plan 51).
+            IRQ_VECTOR unless interrupt_disable_seen?
           end
         end
 

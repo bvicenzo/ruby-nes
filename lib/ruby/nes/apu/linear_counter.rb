@@ -42,7 +42,8 @@ module Ruby
           @reload = false unless @control
         end
 
-        def active? = !@count.zero?
+        # `!= 0`, not `!zero?`: ZJIT compiles `!` for the one class it profiled, true or false (plan 51, decision 5).
+        def active? = @count != 0
       end
     end
   end
