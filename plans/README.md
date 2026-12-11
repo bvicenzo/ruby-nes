@@ -81,7 +81,7 @@ Conventions (see also `CLAUDE.md`):
 | 48 | [Benchmarks remeasured](48-benchmarks-remeasured.md) | 47 | done |
 | 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | todo |
 | 50 | [Bee 52's mirroring](50-bee-52-mirroring.md) | 46 | done |
-| 51 | [ZJIT's fallbacks](51-zjit-fallbacks.md) | 48 | todo |
+| 51 | [ZJIT's fallbacks](51-zjit-fallbacks.md) | 48 | done |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
