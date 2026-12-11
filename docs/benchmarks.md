@@ -24,6 +24,60 @@ zero). Each configuration and variant runs in a process of its own.
 
 ## Findings
 
+### Plan 51: ZJIT's side exits (2026-12-10)
+
+Same laptop, Ruby and conditions as plan 48. Each step was measured against the tree with the steps kept before it,
+6 alternating rounds of `bench/frame.rb` under `--yjit` and `--zjit` (nestest too for the poll), and kept when ZJIT's
+frames gained 3% or more with YJIT's losing under 2% and the digests unchanged (plan 51, decision 1). The A/B tables
+and the counters are in the Results section "Plan 51: the steps' A/B and ZJIT's counters".
+
+| Step | ZJIT frames | YJIT frames | nestest, ZJIT / YJIT | Verdict |
+|---|---|---|---|---|
+| 1. The side exits: the poll's `!`, the filters' tiny Floats, the counters' `!zero?`, the renderer's `!`, `NEVER` an Integer | +8.4% | +1.1% | -1.9% / -0.2% | kept |
+| 2. The poll at rest, every event ending it | -1.9% | -1.1% | +7.5% / +8.1% | dropped |
+| 2b. The poll at rest, a taken branch keeping it (the early poll tied to its step) | +1.1% | +1.0% | +7.0% / +9.2% | dropped |
+| 3. MMC3's pattern reads by name (`chr_read`) instead of `super` | +2.3% | -0.5% | — | dropped |
+
+**The side exits were the cost plan 48 missed.** Plan 48 read 7.4 million side exits as rare against 2.5 billion type
+guards (0.3%), but they were almost one per CPU instruction: `ruby --zjit --zjit-trace-exits
+--zjit-trace-exits-sample-rate=100` put 82% of them on the `opt_not` of `!interrupt_disable_seen?` in
+`Cpu::InterruptLines#pending`. ZJIT compiles a method from its first profiled calls, at boot, and specializes `!` on
+the class it saw there: `true`, the I flag being set at reset. SMB3 then runs with I clear, so on almost every step the
+guard failed and the rest of the poll ran in the interpreter. The next ones: the audio filters (11%), whose state decays
+under a held level into Floats below the flonum range (about 1e-77), each an allocated object that ZJIT's Float guard
+refuses (`Audio::SILENCE_FLOOR` now settles them at exactly 0.0); `LengthCounter#active?` (2%); the renderer's
+`!@occupied_tiles[...]` (1%). Step 1 took the exits from 7.4 million to 0.47 million over 660 frames and ZJIT's frames
+from 71.5 to 76.6 fps (+7.1%, rake tables, below), 85% of YJIT's speed (80% in plan 48). Under YJIT it gained 1.1%: YJIT
+versions a block per class it meets, so the `!` cost it little. The rule is now in `docs/architecture.md` § Hot paths
+(decision 148).
+
+**What is left of the exits** (0.47 million): `[event_cycle, irq_cycle].min` in `Ppu#next_sync_cycle` (52%), which
+ZJIT 4.0 does not compile whatever the classes (`unhandled_newarray_send_min`, 245 676 before and after
+`Mappers::Base::NEVER` became an Integer, a change kept for consistency with `Apu::NEVER`); the
+`!@length_counter.active?` of `Apu::Pulse#output` and `#quiet_ticks` (28%, about 130 000), where
+`LengthCounter#active?`'s own exits (about 148 000 at the base) most likely moved when it became `@count != 0`;
+`!@sources.zero?` in `Cpu::IrqLine#asserted_at?` (7%);
+`Apu::Timer#skip` (7%). None is worth 1% at this count.
+
+**The poll at rest pays only where branches do not end it.** A flag on `InterruptLines` that every event cleared and
+`acknowledge` set when nothing could be seen let `Cpu#step` skip the poll: +7.5% to +8.1% on nestest, but -1.9% on
+SMB3's frames, where a probe found 43% of the steps still polling, 98% of them because a taken branch had asked for an
+early poll. Keeping the rest through a branch is exact only if the early poll stays tied to the step after the branch
+(an IRQ asserted later in the same instruction must still be seen one cycle early: blargg's `5-branch_delays_irq`
+failed with the first try); with it, 99% of SMB3's steps ran at rest, for +1.1% on frames under ZJIT and +1.0% under
+YJIT. With the `!` gone, the poll costs ZJIT little on this workload. Architecture decision 13 stands.
+
+**`super` costs ZJIT about 2%.** Calling the base's read by name took `invokesuper` from 12.9 million to 240 and gave
++2.3% under ZJIT (pairs -4.2% to +7.1%), -0.5% under YJIT: under the bar, and MMC2 and MMC4 were not changed.
+
+**The profiling depth is the next gap, and it is ZJIT's.** Under `--zjit-num-profiles=50` the tree runs at 86.9 fps
+against 76.8 (+13.2%, medians of 3 alternating rounds), and the `getivar` fallbacks drop from 63.0 to 7.1 million,
+the sends without a profile from 126.9 to 54.5 million. They are not polymorphic shapes: ZJIT compiles a method
+after 30 calls from 5 profiled ones, at boot, and does not recompile it, so a branch that had not run then (most
+opcodes of `Cpu::Dispatch#execute`'s `case`, what runs only once rendering is on) has no profile and its instance
+variable reads and sends go generic. The code cannot fix that short of reshaping the dispatch, which plan 10 settled
+for YJIT; the CLI's ZJIT options stay out of scope (plan 51).
+
 ### Plan 48: remeasured after plans 42-47 (2026-12-10)
 
 On the user's Linux laptop (i7-1185G7), Ruby 4.0.10 rebuilt from source with both JITs; the conditions, the build
@@ -1304,3 +1358,82 @@ ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-li
 | interpreter | 26.9 | 37.1 | 45% | 2.8% | f0903fbc59bf | 10369a5b40df |
 | yjit | 88.7 | 11.3 | 148% | 1.1% | f0903fbc59bf | 10369a5b40df |
 | zjit | 70.8 | 14.1 | 118% | 3.2% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-10 — Plan 51: the steps' A/B and ZJIT's counters
+
+Same machine and conditions as plan 48 (mains power, `powersave` governor, `performance` profile, nothing else
+running). Each step against a worktree at `ea8aca9` holding the steps kept before it, alternating rounds, each run a
+process of its own; `bench/frame.rb` with its defaults (1200 warm-up frames, 5 runs of 60), `bench/cpu.rb` with its
+own. Medians in frames per second or emulated MHz; the pairs are each round's change. Every frame run gave
+`f0903fbc59bf` / `10369a5b40df`.
+
+| Step | Workload | JIT | Before | Step | Median | Pairs |
+|---|---|---|---|---|---|---|
+| 1 | frames | yjit | 90.28 | 91.31 | +1.1% | +2.5 +0.7 +1.2 +1.5 +1.6 +2.0 |
+| 1 | frames | zjit | 70.87 | 76.81 | +8.4% | +6.2 +9.3 +7.0 +11.4 +8.3 +8.9 |
+| 1 | nestest | yjit | 16.38 | 16.35 | -0.2% | -3.0 +6.8 +9.8 -1.8 +0.2 -0.6 |
+| 1 | nestest | zjit | 6.57 | 6.44 | -1.9% | -13.5 -0.5 -1.3 -1.6 -2.8 -1.1 |
+| 2 | frames | yjit | 91.57 | 90.59 | -1.1% | -5.9 -1.5 -1.4 -0.2 -1.3 -0.7 |
+| 2 | frames | zjit | 76.73 | 75.24 | -1.9% | -2.1 -1.4 -2.2 -1.8 -2.6 -1.2 |
+| 2 | nestest | yjit | 16.47 | 17.80 | +8.1% | -0.3 +7.4 +9.0 +8.0 +8.3 +8.0 |
+| 2 | nestest | zjit | 6.50 | 6.99 | +7.5% | +8.3 +7.6 +7.6 +10.3 +7.1 +5.7 |
+| 2b | frames | yjit | 91.78 | 92.67 | +1.0% | -0.4 -0.4 +1.7 +2.4 +1.5 +0.2 |
+| 2b | frames | zjit | 76.81 | 77.66 | +1.1% | +0.7 +5.2 +2.9 +1.4 +0.4 +0.9 |
+| 2b | nestest | yjit | 16.53 | 18.05 | +9.2% | +10.4 +9.7 +9.9 +8.5 +10.4 +7.5 |
+| 2b | nestest | zjit | 6.54 | 7.00 | +7.0% | +8.2 +6.6 +7.9 +6.5 +7.9 +10.0 |
+| 3 | frames | yjit | 90.55 | 90.12 | -0.5% | -6.2 -1.6 +2.4 -0.5 +0.6 +1.1 |
+| 3 | frames | zjit | 76.33 | 78.08 | +2.3% | -4.2 +1.7 +7.1 +2.5 +1.8 +3.7 |
+
+ZJIT's counters over 660 frames (`ruby --zjit --zjit-stats bench/frame.rb --warm-up-frames 600 --frames 60 --runs 1`),
+at the plan's base and with step 1, and the same under `--zjit-num-profiles=50`:
+
+| Counter | Base | Step 1 | Base, 50 profiles | Step 1, 50 profiles |
+|---|---|---|---|---|
+| Side exits | 7 415 917 | 470 545 | 7 413 918 | 468 546 |
+| of which `guard_type_failure` | 7 170 122 | 224 747 | 7 168 100 | 222 725 |
+| of which `unhandled_newarray_send_min` | 245 676 | 245 676 | 245 704 | 245 704 |
+| `invokesuper` | 12 857 800 | 12 857 800 | 12 857 800 | 12 857 800 |
+| `getivar` fallbacks | 62 958 519 | 63 030 361 | 6 979 861 | 7 051 703 |
+| `setivar` fallbacks | 6 990 874 | 6 990 874 | 3 977 896 | 3 977 896 |
+| Sends without a profile | 126 658 397 | 126 859 143 | 54 348 287 | 54 549 033 |
+
+The exit traces (`--zjit-trace-exits --zjit-trace-exits-sample-rate=100`, summed by instruction and method) put, at the
+base, 82.3% of the sampled exits on `InterruptLines#pending`'s `opt_not`, 5.4% each on the filters' `opt_minus` and
+`opt_plus`, 3.1% on `Ppu#next_sync_cycle`'s `opt_newarray_send`, 2.0% on `LengthCounter#active?`, 0.8% on
+`Renderer#run_tile`; with step 1, 51.7% on `Ppu#next_sync_cycle`, 27.6% on `Apu::Pulse#output` and `#quiet_ticks`,
+6.8% on `IrqLine#asserted_at?`, 6.7% on `Apu::Timer#skip`.
+
+`--zjit-num-profiles=50` with step 1, alternating with the default: 76.8 / 87.1, 77.6 / 86.9, 76.5 / 86.4 fps.
+
+The two tables below are `rake bench:frames` at the plan's start and with step 1; the first table with step 1 had
+spreads of 5.8% and 3.7%, so it was run again and the second session is the one quoted.
+
+### 2026-12-10 — Plan 51 baseline — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 26.8 | 37.3 | 45% | 3.1% | f0903fbc59bf | 10369a5b40df |
+| yjit | 84.0 | 11.9 | 140% | 1.6% | f0903fbc59bf | 10369a5b40df |
+| zjit | 71.5 | 14.0 | 119% | 2.9% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-10 — Plan 51 done: the side exits removed — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 27.3 | 36.7 | 45% | 5.8% | f0903fbc59bf | 10369a5b40df |
+| yjit | 91.9 | 10.9 | 153% | 1.7% | f0903fbc59bf | 10369a5b40df |
+| zjit | 76.7 | 13.0 | 128% | 3.7% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-10 — Plan 51 done: the side exits removed (second session) — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 27.3 | 36.7 | 45% | 2.6% | f0903fbc59bf | 10369a5b40df |
+| yjit | 89.7 | 11.2 | 149% | 2.0% | f0903fbc59bf | 10369a5b40df |
+| zjit | 76.6 | 13.1 | 127% | 2.9% | f0903fbc59bf | 10369a5b40df |
