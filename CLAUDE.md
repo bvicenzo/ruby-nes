@@ -70,7 +70,27 @@ but flat tree of data rows (one example per opcode) is not a design smell.
 
 Use the global skill `/implement-plan [NN]` (`~/.claude/skills/implement-plan/`, outside this repository, like the
 skills it invokes): plan selection and dependency check, refinement in plan mode, TDD per unit, independent Opus code
-review, commit and push.
+review, commit and push. The skill is generic; this project's specifics are in the profile below.
+
+## Plan workflow profile
+
+- **Sources of truth:** hardware facts come from the NESdev Wiki pages the plan cites, never from memory.
+- **Unit commands:** `bundle exec rspec <spec file>`; `COVERAGE=1 bundle exec rspec <spec file>` for branch coverage;
+  `bundle exec rubocop <touched files>`.
+- **Full verification:** `bundle exec rake`. When the plan touches the CPU, the PPU, the console or a mapper, run
+  `SLOW=1 RUBYOPT=--yjit bundle exec rake` instead, so the test ROM runs tagged `slow: true` are included (plan 12,
+  decision 6). Always with YJIT, as CI runs them: about 10 minutes, against over an hour without a JIT. Coverage stays
+  a separate run on the fast specs of each unit.
+- **Entry point cases:** runs against a test ROM (`test_rom:`) or a local dump (`local_rom:`) are a `context` of the
+  entry point they call, never a `describe` of their own.
+- **Review checklist:**
+  - Hot paths: no allocation per cycle, no metaprogramming, preallocated arrays, integer masks.
+  - Every rule of `docs/architecture.md` § Readability: no single-letter or meaningless names; acronyms and glossary
+    tags present in `docs/GLOSSARY.md`; named methods over operator-like ones.
+  - Flag tests use `anybits?`/`allbits?`/`nobits?` off hot paths and are inline and tagged on them (decision 72).
+  - Bit arithmetic goes through `Ruby::Nes::Bits` off hot paths, and is inline with a `# glossary: <term>` tag on them.
+  - Magic numbers are named constants citing NESdev.
+- **Never commit:** ROMs (`*.nes`, `roms/`), fetched test ROMs, `coverage/`.
 
 ## Commands
 
