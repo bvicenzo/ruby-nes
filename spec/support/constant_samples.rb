@@ -1,8 +1,28 @@
 # frozen_string_literal: true
 
 # Namespaces of constants for the specs of Saves::ConstantsDigest: Machine, and copies of it that differ in one way
-# each. Every one holds STEPS, a Unit module with PERIODS, and a Frontend module with KEYS.
+# each. Every one holds STEPS, a Unit module with PERIODS, and a Frontend module with KEYS. Then namespaces whose
+# constant is an object, a Corrections, which `inspect` shows with its memory address.
 module ConstantSamples
+  # An object with no `inspect` of its own.
+  class Corrections
+    def initialize(mirroring) = @mirroring = mirroring
+  end
+
+  module MachineWithObject
+    CORRECTIONS = Corrections.new(:vertical)
+  end
+
+  # MachineWithObject's constant, another object holding the same.
+  module SameMachineWithObject
+    CORRECTIONS = Corrections.new(:vertical)
+  end
+
+  # MachineWithObject with what its object holds changed.
+  module MachineWithOtherObject
+    CORRECTIONS = Corrections.new(:horizontal)
+  end
+
   module Machine
     STEPS = [0, 1, 2].freeze
     module Unit
