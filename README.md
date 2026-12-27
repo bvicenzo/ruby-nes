@@ -73,10 +73,11 @@ What that shows:
   the emulation exact: the digests never changed.
 - **Spinel goes further, without a window.** It compiled the emulation core unchanged and runs it at 95 frames per
   second, 179 with a few type signatures and wrapping integers (2.75 times YJIT). The window doesn't compile yet,
-  because of bugs in Spinel itself, so YJIT remains the way to play. See [`docs/spinel.md`](docs/spinel.md).
+  because of bugs in Spinel itself, so CRuby and its JITs remain the way to play. See
+  [`docs/spinel.md`](docs/spinel.md).
 - **Ruby 4.1 turned the order around.** The table is from Ruby 4.0. On a newer Linux laptop (Core i7-1185G7), Ruby
-  4.1.0 took YJIT from 87 to 152 frames per second and ZJIT from 68 to 212. ZJIT loses that lead when one session
-  runs games of different boards, so YJIT is still the default; `--jit zjit` is there to try.
+  4.1.0 took YJIT from 87 to 152 frames per second and ZJIT from 68 to 212. ZJIT used to lose that lead when one
+  session ran games of different boards; plan 53 fixed that, and ZJIT is now the default. `--jit yjit` is still there.
 
 Every measurement, with the profiles that led to each change, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
@@ -170,11 +171,11 @@ where to put it.
 bundle exec exe/ruby-nes roms/smb3.nes
 ```
 
-The window opens at 3× scale and runs under YJIT, with sound, unless the settings screen (see below) set it otherwise.
+The window opens at 3× scale and runs under ZJIT, with sound, unless the settings screen (see below) set it otherwise.
 
 | Option | Default | What it does |
 |---|---|---|
-| `--jit none\|yjit\|zjit` | `yjit` | The JIT the emulator runs under, enabled at startup. |
+| `--jit none\|yjit\|zjit` | `zjit` | The JIT the emulator runs under, enabled at startup. Without `--jit`, a JIT Ruby was already started with (`RUBYOPT=--yjit`) stays, and a Ruby built without ZJIT runs under YJIT, with a warning. |
 | `--scale N` | the config's, else `3` | Window scale. |
 | `--aspect square\|8:7` | the config's, else `square` | Square pixels, or the 8:7 pixel aspect of a TV. |
 | `--[no-]crop-overscan` | the config's, else off | Shows lines 8 to 231 only, as TVs did (or all 240). |

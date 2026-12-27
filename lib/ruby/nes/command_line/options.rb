@@ -7,13 +7,13 @@ module Ruby
     class CommandLine
       # The arguments of `ruby-nes` (plan 16, decision 7; plan 18): a path, then options. The path is a ROM, or for the
       # window a folder of ROMs or nothing, for the ROM browser (plan 37); the headless run needs a ROM. The JIT applies
-      # to every run (YJIT by default, plan 18, decision 1); the window takes its scale, its pixel aspect (1, or 8/7)
-      # and whether to crop the overscan (plan 18, decision 4), each nil until given so the config file's apply (plan
-      # 41, decision 7), and a config file path (nil for the default one); the headless run takes its frames,
-      # screenshots, input script and WAV file. The window plays sound unless --no-audio
-      # (plan 24). Each frontend ignores the other's options (plan 18, decision 9). Frames count from 1, as the headless
-      # frontend counts them, and numbers are decimal; without --frames it runs 60, one second of emulation. --help and
-      # --version only ask for `information` to print, so they need no ROM.
+      # to every run, nil when none is asked, for the default one (Jit#enable_default); the window takes its scale, its
+      # pixel aspect (1, or 8/7) and whether to crop the overscan (plan 18, decision 4), each nil until given so the
+      # config file's apply (plan 41, decision 7), and a config file path (nil for the default one); the headless run
+      # takes its frames, screenshots, input script and WAV file. The window plays sound unless --no-audio (plan 24).
+      # Each frontend ignores the other's options (plan 18, decision 9). Frames count from 1, as the headless frontend
+      # counts them, and numbers are decimal; without --frames it runs 60, one second of emulation. --help and --version
+      # only ask for `information` to print, so they need no ROM.
       Options = Data.define(
         :path,
         :jit,
@@ -40,7 +40,6 @@ module Ruby
                               [--wav PATH]
         TEXT
         JITS = %w[none yjit zjit].freeze
-        DEFAULT_JIT = 'yjit'
         DEFAULT_SCALE = Frontends::Viewport::DEFAULT.scale
         PIXEL_ASPECTS = Frontends::Viewport::PIXEL_ASPECTS
         DEFAULT_FRAMES = 60
@@ -52,7 +51,7 @@ module Ruby
 
         def self.parse(arguments)
           options = {
-            jit: DEFAULT_JIT,
+            jit: nil,
             headless: false,
             scale: nil,
             pixel_aspect: nil,
@@ -76,7 +75,7 @@ module Ruby
         def self.parser(options)
           OptionParser.new do |parser|
             parser.banner = USAGE
-            parser.on('--jit NAME', JITS, "JIT to run under: #{JITS.join(', ')} (#{DEFAULT_JIT})") do |name|
+            parser.on('--jit NAME', JITS, "JIT to run under: #{JITS.join(', ')} (#{Jit::DEFAULT})") do |name|
               options[:jit] = name
             end
             window_options(parser, options)

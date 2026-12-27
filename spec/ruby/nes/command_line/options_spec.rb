@@ -3,14 +3,14 @@
 require 'ruby/nes/command_line'
 
 # The command line's arguments (plan 16, decision 7; plan 18): `ruby-nes ROM [--jit=none|yjit|zjit]`, then the window's
-# `[--scale N] [--aspect square|8:7] [--[no-]crop-overscan] [--config PATH]` or the headless run's `--headless
-# [--frames N] [--screenshot FRAME:PATH] [--input SCRIPT]`. The window takes a folder of ROMs instead, or no path at
-# all, for the ROM browser (plan 37); the headless run needs a ROM. Frames count from 1 and numbers are decimal; 60
-# frames, one second of emulation, when --frames is not given; YJIT and the default config with sound otherwise. The
-# window's scale, pixel aspect and crop are left to the config file unless given, and then win over it for the run
-# (plan 41, decision 7). --help and --version ask only for information, so they need no ROM. A run makes audio (at
-# Audio::SAMPLE_RATE, plan 24) when its frontend plays or keeps it: the window unless --no-audio, the headless run only
-# with --wav.
+# `[--scale N] [--aspect square|8:7] [--[no-]crop-overscan] [--config PATH]` or the headless run's `--headless [--frames
+# N] [--screenshot FRAME:PATH] [--input SCRIPT]`. The window takes a folder of ROMs instead, or no path at all, for the
+# ROM browser (plan 37); the headless run needs a ROM. Frames count from 1 and numbers are decimal; 60 frames, one
+# second of emulation, when --frames is not given; the default config with sound otherwise. The JIT is nil unless asked,
+# so the run picks the default one this Ruby has (plan 53, decision 4). The window's scale, pixel aspect and crop are
+# left to the config file unless given, and then win over it for the run (plan 41, decision 7). --help and --version ask
+# only for information, so they need no ROM. A run makes audio (at Audio::SAMPLE_RATE, plan 24) when its frontend plays
+# or keeps it: the window unless --no-audio, the headless run only with --wav.
 RSpec.describe Ruby::Nes::CommandLine::Options do
   describe '.parse' do
     context 'when --help is given' do
@@ -18,7 +18,7 @@ RSpec.describe Ruby::Nes::CommandLine::Options do
 
       it 'asks to print the usage and the options' do
         expect(described_class.parse(arguments).information)
-          .to include('Usage: ruby-nes ROM', 'ruby-nes [FOLDER]', '--screenshot')
+          .to include('Usage: ruby-nes ROM', 'ruby-nes [FOLDER]', '--screenshot', 'none, yjit, zjit (zjit)')
       end
     end
 
@@ -130,7 +130,7 @@ RSpec.describe Ruby::Nes::CommandLine::Options do
               it 'holds the defaults' do
                 expect(described_class.parse(arguments)).to have_attributes(
                   path: 'game.nes',
-                  jit: 'yjit',
+                  jit: nil,
                   headless: false,
                   scale: nil,
                   pixel_aspect: nil,

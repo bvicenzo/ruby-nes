@@ -21,11 +21,11 @@ require_relative 'saves'
 
 module Ruby
   module Nes
-    # `ruby-nes`, the command line (plan 16; plan 18): enables the JIT asked and prints it, loads a ROM and runs it in
-    # the window (CommandLine::Window) or, with --headless, in the headless frontend, which prints the frame count and
-    # the last frame's digest, so two runs can be compared, and writes the WAV file asked (plan 24). With no path, or a
-    # folder, the window browses the ROMs instead (plan 37). The console makes audio only when the run plays or keeps
-    # it (Options#audio_sample_rate). Off the hot path.
+    # `ruby-nes`, the command line (plan 16; plan 18): enables the JIT asked, or the default one, and prints it, loads a
+    # ROM and runs it in the window (CommandLine::Window) or, with --headless, in the headless frontend, which prints
+    # the frame count and the last frame's digest, so two runs can be compared, and writes the WAV file asked (plan
+    # 24). With no path, or a folder, the window browses the ROMs instead (plan 37). The console makes audio only when
+    # the run plays or keeps it (Options#audio_sample_rate). Off the hot path.
     class CommandLine
       SUCCESS = 0
       FAILURE = 1
@@ -44,7 +44,7 @@ module Ruby
         options = Options.parse(@arguments)
         return print_information(options.information) if options.information
 
-        @jit.enable(options.jit)
+        enable_jit(options.jit)
         @output.puts("JIT: #{@jit.running}")
         browse?(options) ? @window.browse(options, jit_name: @jit.running) : play(options)
         SUCCESS
@@ -55,6 +55,10 @@ module Ruby
       end
 
       private
+
+      def enable_jit(name)
+        name ? @jit.enable(name) : @jit.enable_default(error_output: @error_output)
+      end
 
       # The window browses the ROMs when no path is given, or a folder (plan 37); the headless run has no browser.
       def browse?(options)

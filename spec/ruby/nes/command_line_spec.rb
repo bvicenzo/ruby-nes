@@ -40,25 +40,42 @@ RSpec.describe Ruby::Nes::CommandLine do
         end
       end
 
-      context 'but the JIT asked cannot run' do
-        subject(:command_line) { described_class.new(%w[game.nes --jit=zjit], output:, error_output:, jit:, window:) }
-
+      context 'but the JIT cannot run' do
         let(:jit) { instance_double(Ruby::Nes::CommandLine::Jit, running: 'yjit') }
 
-        before do
-          allow(jit).to receive(:enable)
-            .with('zjit')
-            .and_raise(Ruby::Nes::CommandLine::Jit::Unavailable, 'yjit is already running')
+        context 'and it was asked by name' do
+          subject(:command_line) { described_class.new(%w[game.nes --jit=zjit], output:, error_output:, jit:, window:) }
+
+          before do
+            allow(jit).to receive(:enable)
+              .with('zjit')
+              .and_raise(Ruby::Nes::CommandLine::Jit::Unavailable, 'yjit is already running')
+          end
+
+          it 'prints the reason and fails', :aggregate_failures do
+            expect(command_line.run).to eq(1)
+            expect(error_output.string).to include('yjit is already running')
+          end
         end
 
-        it 'prints the reason and fails', :aggregate_failures do
-          expect(command_line.run).to eq(1)
-          expect(error_output.string).to include('yjit is already running')
+        context 'and it is the default one' do
+          subject(:command_line) { described_class.new(%w[game.nes], output:, error_output:, jit:, window:) }
+
+          before do
+            allow(jit).to receive(:enable_default)
+              .with(error_output:)
+              .and_raise(Ruby::Nes::CommandLine::Jit::Unavailable, 'this Ruby has no yjit')
+          end
+
+          it 'prints the reason and fails', :aggregate_failures do
+            expect(command_line.run).to eq(1)
+            expect(error_output.string).to include('this Ruby has no yjit')
+          end
         end
       end
 
       context 'and the JIT runs' do
-        let(:jit) { instance_double(Ruby::Nes::CommandLine::Jit, enable: nil, running: 'yjit') }
+        let(:jit) { instance_double(Ruby::Nes::CommandLine::Jit, enable_default: nil, running: 'yjit') }
         let(:directory) { Dir.mktmpdir }
 
         after { FileUtils.remove_entry(directory) }
