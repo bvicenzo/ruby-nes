@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
     used to explore Ruby 4 performance features such as YJIT, ZJIT and ahead-of-time compilation.
   TEXT
   spec.license = 'GPL-3.0-or-later'
-  spec.required_ruby_version = '>= 4.0.0'
+  spec.required_ruby_version = '>= 4.1.0'
   spec.metadata['rubygems_mfa_required'] = 'true'
 
   # Specify which files should be added to the gem when it is released.

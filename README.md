@@ -3,7 +3,7 @@
 <p align="center">
   <a href="../../actions/workflows/ci.yml"><img src="../../actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="../../actions/workflows/ci.yml"><img src="../../raw/badges/coverage.svg" alt="Branch coverage"></a>
-  <img src="https://img.shields.io/badge/ruby-4.0.10-555555?logo=ruby&logoColor=white" alt="Ruby 4.0.10">
+  <img src="https://img.shields.io/badge/ruby-4.1.0-555555?logo=ruby&logoColor=white" alt="Ruby 4.1.0">
   <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later">
 </p>
 
@@ -40,9 +40,8 @@ Not long ago the honest answer was "no". Ruby got here through a series of chang
 - **YJIT.** Developed at Shopify, it arrived in Ruby 3.1 (2021) as an experimental just-in-time compiler. It was
   rewritten in Rust and became production-ready in Ruby 3.2 (2022). It compiles basic blocks lazily, specialising them
   for the types it actually sees, which suits an emulator's integer loops well.
-- **ZJIT.** The same team's next-generation, method-based JIT, shipped in Ruby 4.0 (December 2025) as an experiment.
-  It is faster than the interpreter but not yet as fast as YJIT, and its authors aim to make it production-ready and
-  faster than YJIT in Ruby 4.1.
+- **ZJIT.** The same team's next-generation, method-based JIT, shipped in Ruby 4.0 (December 2025) as an experiment and
+  declared ready for production in Ruby 4.1 (December 2026).
 - **Spinel.** Matz's ahead-of-time compiler: it infers the types of a whole Ruby program and turns it into C, then
   into a native executable.
 
@@ -75,6 +74,9 @@ What that shows:
 - **Spinel goes further, without a window.** It compiled the emulation core unchanged and runs it at 95 frames per
   second, 179 with a few type signatures and wrapping integers (2.75 times YJIT). The window doesn't compile yet,
   because of bugs in Spinel itself, so YJIT remains the way to play. See [`docs/spinel.md`](docs/spinel.md).
+- **Ruby 4.1 turned the order around.** The table is from Ruby 4.0. On a newer Linux laptop (Core i7-1185G7), Ruby
+  4.1.0 took YJIT from 87 to 152 frames per second and ZJIT from 68 to 212. ZJIT loses that lead when one session
+  runs games of different boards, so YJIT is still the default; `--jit zjit` is there to try.
 
 Every measurement, with the profiles that led to each change, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
@@ -113,15 +115,15 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh  # or anywhere, w
 rustc --version                                                  # 1.85 or newer
 ```
 
-### 2. Ruby 4.0.10
+### 2. Ruby 4.1.0
 
 The version is pinned in `mise.toml`. With [mise](https://mise.jdx.dev):
 
 ```bash
-mise install    # builds Ruby 4.0.10
+mise install    # builds Ruby 4.1.0
 ```
 
-Any other Ruby version manager works too, as long as it builds 4.0.10. Then check that the JITs are there:
+Any other Ruby version manager works too, as long as it builds 4.1.0. Then check that the JITs are there:
 
 ```bash
 ruby --yjit -v   # the description must include +YJIT
@@ -129,7 +131,7 @@ ruby --zjit -v   # and this one +ZJIT
 ```
 
 If a JIT is missing, Ruby was built before Rust was installed: install Rust, then build Ruby again
-(`mise uninstall ruby@4.0.10 && mise install`).
+(`mise uninstall ruby@4.1.0 && mise install`).
 
 ### 3. The gems, including the window's
 
