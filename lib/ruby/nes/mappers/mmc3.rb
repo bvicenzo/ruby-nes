@@ -83,6 +83,7 @@ module Ruby
           super(cartridge, prg_ram: true)
           @irq_counter = irq_counter
           @a12_watcher = a12_watcher
+          @chr_memory.watcher = a12_watcher
           @four_screen = @mirroring == :four_screen
           @bank_select = 0
           @bank_registers = Array.new(BANK_REGISTER_COUNT, 0)
@@ -97,12 +98,6 @@ module Ruby
         def ppu=(ppu)
           super
           @a12_watcher.ppu = ppu
-        end
-
-        # Hot path: one A12 check per pattern fetch, then the base's read.
-        def ppu_read(address)
-          @a12_watcher.watch(address)
-          super
         end
 
         def ppu_write(address, value)

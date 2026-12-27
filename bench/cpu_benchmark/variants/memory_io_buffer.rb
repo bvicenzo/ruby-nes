@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# Variant for decision 2 of docs/architecture.md: memory as an IO::Buffer read with `get_value(:U8, offset)` and
-# written with `set_value(:U8, offset, value)`, instead of an Array of Integer. Covers what the CPU touches on
-# nestest: the CpuBus's internal RAM and the board's PRG ROM and PRG RAM (Mappers::Base since plan 19). The arrays are
-# converted once, when the console is built. IO::Buffer is experimental on Ruby 4.0; its warning (on standard error)
-# is silenced to keep the run's output clean.
+# Variant for decision 2 of docs/architecture.md: memory as an IO::Buffer read with `get_value(:U8, offset)` and written
+# with `set_value(:U8, offset, value)`, instead of an Array of Integer. Covers what the CPU touches on nestest: the
+# CpuBus's internal RAM and the board's PRG ROM and PRG RAM (Mappers::PrgMemory since plan 53). The arrays are converted
+# once, when the console is built. IO::Buffer is experimental on Ruby 4.0; its warning (on standard error) is silenced
+# to keep the run's output clean.
 Warning[:experimental] = false
 
 module Ruby
@@ -33,7 +33,7 @@ module Ruby
           elsif address < CARTRIDGE_START
             @data_bus
           else
-            @mapper.cpu_read(address, @data_bus)
+            @prg_memory.cpu_read(address, @data_bus)
           end
       end
 
@@ -59,32 +59,30 @@ module Ruby
       module BufferPrgMemory
         def initialize(...)
           super
-          @prg_rom = IO::Buffer.for(@prg_rom.pack('C*'))
-          @prg_ram = IO::Buffer.for(@prg_ram.pack('C*')).dup
+          @rom = IO::Buffer.for(@rom.pack('C*'))
+          @ram = IO::Buffer.for(@ram.pack('C*')).dup
         end
       end
 
-      class Base
+      class PrgMemory
         prepend BufferPrgMemory
 
         def cpu_read(address, data_bus)
-          if address >= PRG_ROM_START
-            window = (address & PRG_WINDOW_SELECT_MASK) >> PRG_WINDOW_SELECT_SHIFT # glossary: bit-field
-            offset = @prg_window_offsets[window] + (address & PRG_WINDOW_OFFSET_MASK) # glossary: low-bits
-            @prg_rom.get_value(:U8, offset)
-          elsif address >= PRG_RAM_START && @prg_ram_present
-            @prg_ram.get_value(:U8, address & PRG_RAM_MIRROR_MASK) # glossary: mirror-down
+          if address >= ROM_START
+            window = (address & WINDOW_SELECT_MASK) >> WINDOW_SELECT_SHIFT # glossary: bit-field
+            offset = @window_offsets[window] + (address & WINDOW_OFFSET_MASK) # glossary: low-bits
+            @rom.get_value(:U8, offset)
+          elsif address >= RAM_START && @ram_enabled
+            @ram.get_value(:U8, address & RAM_MIRROR_MASK) # glossary: mirror-down
           else
             data_bus
           end
         end
 
-        def cpu_write(address, value)
-          if address >= PRG_ROM_START
-            write_register(address, value)
-          elsif address >= PRG_RAM_START && @prg_ram_present
-            @prg_ram.set_value(:U8, address & PRG_RAM_MIRROR_MASK, value) # glossary: mirror-down
-          end
+        def write_ram(address, value)
+          return unless address >= RAM_START && @ram_enabled
+
+          @ram.set_value(:U8, address & RAM_MIRROR_MASK, value) # glossary: mirror-down
         end
       end
     end

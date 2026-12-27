@@ -9,7 +9,7 @@ module Ruby
       # (Saves::AtomicFile, decision 7): a crash mid-write leaves the old save or the new one, never half of one. Off
       # the hot path.
       class BatteryFile
-        SIZE = Mappers::Base::PRG_RAM_SIZE
+        SIZE = Mappers::PrgMemory::RAM_SIZE
         UNSIGNED_BYTES = 'C*'
 
         def initialize(path)

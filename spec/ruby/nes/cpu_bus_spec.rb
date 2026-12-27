@@ -192,7 +192,8 @@ RSpec.describe Ruby::Nes::CpuBus do
     context 'when the address is in the disabled test range' do
       subject(:bus) { described_class.new(mapper:) }
 
-      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected) }
+      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, prg_memory:) }
+      let(:prg_memory) { instance_double(Ruby::Nes::Mappers::PrgMemory) }
 
       context 'and nothing was read before' do
         it 'returns zero' do
@@ -220,7 +221,7 @@ RSpec.describe Ruby::Nes::CpuBus do
 
         context 'and a device answered a later read' do
           before do
-            allow(mapper).to receive(:cpu_read).with(0x8000, 0x42).and_return(0xA9)
+            allow(prg_memory).to receive(:cpu_read).with(0x8000, 0x42).and_return(0xA9)
             bus.read(0x8000)
           end
 
@@ -242,10 +243,11 @@ RSpec.describe Ruby::Nes::CpuBus do
     context 'when the address is in the cartridge space' do
       subject(:bus) { described_class.new(mapper:) }
 
-      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected) }
+      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, prg_memory:) }
+      let(:prg_memory) { instance_double(Ruby::Nes::Mappers::PrgMemory) }
 
       context 'and it is $4020' do
-        before { allow(mapper).to receive(:cpu_read).with(0x4020, 0x00).and_return(0x60) }
+        before { allow(prg_memory).to receive(:cpu_read).with(0x4020, 0x00).and_return(0x60) }
 
         it 'returns what the board answers for $4020' do
           expect(bus.read(0x4020)).to eq(0x60)
@@ -253,7 +255,7 @@ RSpec.describe Ruby::Nes::CpuBus do
       end
 
       context 'and it is $FFFF' do
-        before { allow(mapper).to receive(:cpu_read).with(0xFFFF, 0x00).and_return(0xC0) }
+        before { allow(prg_memory).to receive(:cpu_read).with(0xFFFF, 0x00).and_return(0xC0) }
 
         it 'returns what the board answers for $FFFF' do
           expect(bus.read(0xFFFF)).to eq(0xC0)
@@ -262,7 +264,7 @@ RSpec.describe Ruby::Nes::CpuBus do
 
       context 'and a byte was read before' do
         before do
-          allow(mapper).to receive(:cpu_read).with(0x5000, 0x42).and_return(0x42)
+          allow(prg_memory).to receive(:cpu_read).with(0x5000, 0x42).and_return(0x42)
           bus.write(0x0000, 0x42)
           bus.read(0x0000)
         end
@@ -316,7 +318,8 @@ RSpec.describe Ruby::Nes::CpuBus do
     context 'when the address is outside them' do
       subject(:bus) { described_class.new(mapper:, ppu_registers:) }
 
-      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected) }
+      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, prg_memory:) }
+      let(:prg_memory) { instance_double(Ruby::Nes::Mappers::PrgMemory) }
       let(:ppu_registers) { object_double(Ruby::Nes::CpuBus::Disconnected) }
 
       context 'and it is $3FFF' do
@@ -328,7 +331,7 @@ RSpec.describe Ruby::Nes::CpuBus do
       end
 
       context 'and it is $4020' do
-        before { allow(mapper).to receive(:cpu_read).with(0x4020, 0x00).and_return(0x5A) }
+        before { allow(prg_memory).to receive(:cpu_read).with(0x4020, 0x00).and_return(0x5A) }
 
         it 'returns what the mapper answers for $4020' do
           expect(bus.read_for_dma(0x4020)).to eq(0x5A)
@@ -520,7 +523,8 @@ RSpec.describe Ruby::Nes::CpuBus do
     context 'when the address is in the disabled test range' do
       subject(:bus) { described_class.new(mapper:, ppu_registers:, apu_registers:, controller_ports:) }
 
-      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, cpu_write: nil) }
+      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, prg_memory:, cpu_write: nil) }
+      let(:prg_memory) { instance_double(Ruby::Nes::Mappers::PrgMemory) }
       let(:ppu_registers) { object_double(Ruby::Nes::CpuBus::Disconnected, cpu_write: nil) }
       let(:apu_registers) { object_double(Ruby::Nes::CpuBus::Disconnected, cpu_write: nil) }
       let(:controller_ports) { object_double(Ruby::Nes::CpuBus::Disconnected, cpu_write: nil) }
@@ -551,7 +555,8 @@ RSpec.describe Ruby::Nes::CpuBus do
     context 'when the address is in the cartridge space' do
       subject(:bus) { described_class.new(mapper:) }
 
-      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, cpu_write: nil) }
+      let(:mapper) { object_double(Ruby::Nes::CpuBus::Disconnected, prg_memory:, cpu_write: nil) }
+      let(:prg_memory) { instance_double(Ruby::Nes::Mappers::PrgMemory) }
 
       context 'and it is $4020' do
         before { bus.write(0x4020, 0x60) }

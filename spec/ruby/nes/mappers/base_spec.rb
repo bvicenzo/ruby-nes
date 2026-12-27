@@ -1,71 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe Ruby::Nes::Mappers::Base do
+  # What the board decides; how its memories answer is PrgMemory's and ChrMemory's. Here, the banks shown at power-up.
   describe '#cpu_read' do
-    context 'when the address is below PRG RAM' do
-      let(:cartridge) { Cartridges.build }
-
-      context 'and the board has no PRG RAM' do
-        subject(:board) { described_class.new(cartridge) }
-
-        context 'and it is $4020' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x4020, 0x5A)).to eq(0x5A)
-          end
-        end
-
-        context 'and it is $5FFF' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x5FFF, 0x5A)).to eq(0x5A)
-          end
-        end
-      end
-
-      context 'and the board has PRG RAM' do
-        subject(:board) { described_class.new(cartridge, prg_ram: true) }
-
-        context 'and it is $4020' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x4020, 0x5A)).to eq(0x5A)
-          end
-        end
-
-        context 'and it is $5FFF' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x5FFF, 0x5A)).to eq(0x5A)
-          end
-        end
-      end
-    end
-
-    context 'when the address is in the PRG RAM range' do
-      let(:cartridge) { Cartridges.build }
-
-      context 'but the board has no PRG RAM' do
-        subject(:board) { described_class.new(cartridge) }
-
-        context 'and it is $6000' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x6000, 0x5A)).to eq(0x5A)
-          end
-        end
-
-        context 'and it is $7FFF' do
-          it 'returns the data bus value' do
-            expect(board.cpu_read(0x7FFF, 0x5A)).to eq(0x5A)
-          end
-        end
-      end
-
-      context 'and the board has PRG RAM' do
-        subject(:board) { described_class.new(cartridge, prg_ram: true) }
-
-        it 'returns zero before anything is written' do
-          expect(board.cpu_read(0x6000, 0x5A)).to eq(0x00)
-        end
-      end
-    end
-
     context 'when the address is in PRG ROM' do
       subject(:board) { described_class.new(cartridge) }
 
@@ -172,49 +109,13 @@ RSpec.describe Ruby::Nes::Mappers::Base do
   end
 
   describe '#cpu_write' do
-    context 'when the address is below PRG RAM' do
+    context 'when the address is below PRG ROM' do
       subject(:board) { described_class.new(Cartridges.build, prg_ram: true) }
 
-      before { board.cpu_write(0x5FFF, 0x77) }
+      before { board.cpu_write(0x6000, 0x77) }
 
-      it 'keeps reading the data bus value there' do
-        expect(board.cpu_read(0x5FFF, 0x5A)).to eq(0x5A)
-      end
-
-      it 'leaves PRG RAM unchanged' do
-        expect(board.cpu_read(0x7FFF, 0x5A)).to eq(0x00)
-      end
-    end
-
-    context 'when the address is in the PRG RAM range' do
-      context 'but the board has no PRG RAM' do
-        subject(:board) { described_class.new(Cartridges.build) }
-
-        before { board.cpu_write(0x6000, 0x77) }
-
-        it 'keeps reading the data bus value there' do
-          expect(board.cpu_read(0x6000, 0x5A)).to eq(0x5A)
-        end
-      end
-
-      context 'and the board has PRG RAM' do
-        subject(:board) { described_class.new(Cartridges.build, prg_ram: true) }
-
-        context 'and it is $6000' do
-          before { board.cpu_write(0x6000, 0x77) }
-
-          it 'is read back at the same address' do
-            expect(board.cpu_read(0x6000, 0x5A)).to eq(0x77)
-          end
-        end
-
-        context 'and it is $7FFF' do
-          before { board.cpu_write(0x7FFF, 0x77) }
-
-          it 'is read back at the same address' do
-            expect(board.cpu_read(0x7FFF, 0x5A)).to eq(0x77)
-          end
-        end
+      it 'keeps the byte in PRG RAM' do
+        expect(board.cpu_read(0x6000, 0x5A)).to eq(0x77)
       end
     end
 
@@ -307,36 +208,12 @@ RSpec.describe Ruby::Nes::Mappers::Base do
   end
 
   describe '#ppu_write' do
-    subject(:board) { described_class.new(cartridge) }
+    subject(:board) { described_class.new(Cartridges.build(chr_rom: [])) }
 
-    context 'when the board has CHR ROM' do
-      let(:cartridge) { Cartridges.build(chr_rom: [0x33, *Array.new(8_190, 0xEA), 0x44]) }
+    before { board.ppu_write(0x1FFF, 0x77) }
 
-      before { board.ppu_write(0x0000, 0x77) }
-
-      it 'leaves the CHR ROM byte unchanged' do
-        expect(board.ppu_read(0x0000)).to eq(0x33)
-      end
-    end
-
-    context 'when the board has CHR RAM' do
-      let(:cartridge) { Cartridges.build(chr_rom: []) }
-
-      context 'and the address is $0000' do
-        before { board.ppu_write(0x0000, 0x77) }
-
-        it 'is read back at the same address' do
-          expect(board.ppu_read(0x0000)).to eq(0x77)
-        end
-      end
-
-      context 'and the address is $1FFF' do
-        before { board.ppu_write(0x1FFF, 0x77) }
-
-        it 'is read back at the same address' do
-          expect(board.ppu_read(0x1FFF)).to eq(0x77)
-        end
-      end
+    it 'keeps the byte in CHR RAM' do
+      expect(board.ppu_read(0x1FFF)).to eq(0x77)
     end
   end
 
@@ -392,54 +269,23 @@ RSpec.describe Ruby::Nes::Mappers::Base do
   end
 
   describe '#battery_ram' do
-    context 'when the board has no PRG RAM' do
-      subject(:board) { described_class.new(cartridge) }
+    subject(:board) { described_class.new(cartridge, prg_ram: true) }
 
-      context 'and the header has no battery flag' do
-        let(:cartridge) { Cartridges.build(battery: false) }
+    context 'when the header has no battery flag' do
+      let(:cartridge) { Cartridges.build(battery: false) }
 
-        it 'is nil' do
-          expect(board.battery_ram).to be_nil
-        end
-      end
-
-      context 'but the header has the battery flag' do
-        let(:cartridge) { Cartridges.build(battery: true) }
-
-        it 'is nil' do
-          expect(board.battery_ram).to be_nil
-        end
+      it 'is nil' do
+        expect(board.battery_ram).to be_nil
       end
     end
 
-    context 'when the board has PRG RAM' do
-      subject(:board) { described_class.new(cartridge, prg_ram: true) }
+    context 'when the header has the battery flag' do
+      let(:cartridge) { Cartridges.build(battery: true) }
 
-      context 'but the header has no battery flag' do
-        let(:cartridge) { Cartridges.build(battery: false) }
+      before { board.cpu_write(0x6000, 0x11) }
 
-        it 'is nil' do
-          expect(board.battery_ram).to be_nil
-        end
-      end
-
-      context 'and the header has the battery flag' do
-        let(:cartridge) { Cartridges.build(battery: true) }
-
-        before do
-          board.cpu_write(0x6000, 0x11)
-          board.cpu_write(0x7FFF, 0x22)
-        end
-
-        it 'is the 8 KiB the CPU wrote, $6000 first and $7FFF last' do
-          expect(board.battery_ram).to eq([0x11, *Array.new(8_190, 0x00), 0x22])
-        end
-
-        it 'is a copy: changing it changes nothing the CPU reads' do
-          board.battery_ram[0] = 0x99
-
-          expect(board.cpu_read(0x6000, 0x5A)).to eq(0x11)
-        end
+      it 'is the PRG RAM the CPU wrote' do
+        expect(board.battery_ram).to eq([0x11, *Array.new(8_191, 0x00)])
       end
     end
   end
@@ -447,68 +293,11 @@ RSpec.describe Ruby::Nes::Mappers::Base do
   describe '#battery_ram=' do
     subject(:board) { described_class.new(Cartridges.build(battery: true), prg_ram: true) }
 
-    context 'when the bytes are not 8 KiB' do
-      before { board.cpu_write(0x6000, 0x44) }
+    it 'puts the bytes where the CPU reads $6000-$7FFF', :aggregate_failures do
+      board.battery_ram = [0x11, *Array.new(8_190, 0x00), 0x22]
 
-      it 'raises ArgumentError, leaving PRG RAM as it was', :aggregate_failures do
-        expect { board.battery_ram = Array.new(8_191, 0x11) }.to raise_error(ArgumentError, /8191.*8192/)
-        expect(board.battery_ram).to eq([0x44, *Array.new(8_191, 0x00)])
-      end
-    end
-
-    context 'when the bytes are 8 KiB' do
-      let(:save) { [0x11, *Array.new(8_190, 0x00), 0x22] }
-
-      it 'puts the bytes where the CPU reads $6000-$7FFF', :aggregate_failures do
-        board.battery_ram = save
-
-        expect(board.cpu_read(0x6000, 0x5A)).to eq(0x11)
-        expect(board.cpu_read(0x6001, 0x5A)).to eq(0x00)
-        expect(board.cpu_read(0x7FFF, 0x5A)).to eq(0x22)
-      end
-
-      it 'copies them: changing the given array afterwards changes nothing the CPU reads' do
-        board.battery_ram = save
-        save[0] = 0x99
-
-        expect(board.cpu_read(0x6000, 0x5A)).to eq(0x11)
-      end
-
-      it 'lets the CPU write over a loaded byte' do
-        board.battery_ram = save
-        board.cpu_write(0x6000, 0x33)
-
-        expect(board.cpu_read(0x6000, 0x5A)).to eq(0x33)
-      end
-    end
-  end
-
-  # A save state carries the board without the cartridge's ROM, which the game already has (plan 35, decision 1). The
-  # ROMs here are 256 KiB of PRG and 128 KiB of CHR, so a dump that kept either would be hundreds of KiB.
-  describe '#marshal_dump' do
-    context 'when the board has CHR ROM' do
-      subject(:board) { described_class.new(cartridge, prg_ram: true) }
-
-      let(:cartridge) do
-        Cartridges.build(
-          prg_rom: Cartridges.numbered_banks(count: 16, size: 16_384),
-          chr_rom: Cartridges.numbered_banks(count: 128, size: 1_024)
-        )
-      end
-
-      it 'leaves the PRG ROM and the CHR ROM out' do
-        expect(Marshal.dump(board).bytesize).to be < 65_536
-      end
-    end
-
-    context 'when the board has CHR RAM' do
-      subject(:board) { described_class.new(cartridge, prg_ram: true) }
-
-      let(:cartridge) { Cartridges.build(prg_rom: Cartridges.numbered_banks(count: 16, size: 16_384), chr_rom: []) }
-
-      it 'leaves the PRG ROM out' do
-        expect(Marshal.dump(board).bytesize).to be < 65_536
-      end
+      expect(board.cpu_read(0x6000, 0x5A)).to eq(0x11)
+      expect(board.cpu_read(0x7FFF, 0x5A)).to eq(0x22)
     end
   end
 

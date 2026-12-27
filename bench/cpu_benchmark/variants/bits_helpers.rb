@@ -108,7 +108,7 @@ module Ruby
           elsif address < CARTRIDGE_START
             @data_bus
           else
-            @mapper.cpu_read(address, @data_bus)
+            @prg_memory.cpu_read(address, @data_bus)
           end
       end
 

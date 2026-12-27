@@ -5,7 +5,9 @@ module Ruby
     # The CPU's view of the 64 KiB address space (https://www.nesdev.org/wiki/CPU_memory_map): the 2 KiB of internal
     # RAM and three mirrors, the PPU registers mirrored every 8 bytes, the APU registers, the controller ports, the
     # disabled test range, and the cartridge. Devices plug into slots and answer `cpu_read(address, data_bus)` with the
-    # byte left on the data bus, and `cpu_write(address, value)`; an empty slot is Disconnected.
+    # byte left on the data bus, and `cpu_write(address, value)`; an empty slot is Disconnected. The cartridge is read
+    # through its board's `prg_memory` (Mappers::PrgMemory), asked for once, and written through the board, which holds
+    # the registers: boards are of many classes, which ZJIT's compiled read cannot follow (plan 53).
     #
     # Open bus (https://www.nesdev.org/wiki/Open_bus_behavior): "reading open bus repeats the last value that was read
     # from the bus before this read". Every read stores its result as the data bus value, and a device that does not
@@ -40,6 +42,7 @@ module Ruby
         mapper: Disconnected, ppu_registers: Disconnected, apu_registers: Disconnected, controller_ports: Disconnected
       )
         @mapper = mapper
+        @prg_memory = mapper.prg_memory
         @ppu_registers = ppu_registers
         @apu_registers = apu_registers
         @controller_ports = controller_ports
@@ -62,7 +65,7 @@ module Ruby
         elsif address < CARTRIDGE_START
           @data_bus
         else
-          @data_bus = @mapper.cpu_read(address, @data_bus)
+          @data_bus = @prg_memory.cpu_read(address, @data_bus)
         end
       end
 

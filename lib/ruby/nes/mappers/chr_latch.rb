@@ -4,16 +4,16 @@ module Ruby
   module Nes
     module Mappers
       # The CHR latch of one half of the pattern tables, the 4 KiB at `half_start`, which MMC2 and MMC4 share (plan 47,
-      # decision 7): the pages' latch 0 ($0000-$0FFF) and latch 1 ($1000-$1FFF). It holds $FD or $FE and has a 4 KiB
-      # CHR bank register for each (`select_bank`); its half shows the bank of the state it holds, through the board's
-      # CHR windows. The PPU's reads of tile $FD's or $FE's plane 1 flip it (`watch`): "PPU reads $0FD8: latch 0 is set
-      # to $FD for subsequent reads", $0FE8 to $FE, $1FD8-$1FDF and $1FE8-$1FEF latch 1, "latch 0 only responds to one
+      # decision 7): the pages' latch 0 ($0000-$0FFF) and latch 1 ($1000-$1FFF). It holds $FD or $FE and has a 4 KiB CHR
+      # bank register for each (`select_bank`); its half shows the bank of the state it holds, through the board's CHR
+      # windows. The PPU's reads of tile $FD's or $FE's plane 1 flip it (`watch`): "PPU reads $0FD8: latch 0 is set to
+      # $FD for subsequent reads", $0FE8 to $FE, $1FD8-$1FDF and $1FE8-$1FEF latch 1, "latch 0 only responds to one
       # address, but latch 1 responds to a range of addresses" (https://www.nesdev.org/wiki/MMC2); MMC4's latch 0
-      # responds to $0FD8-$0FDF and $0FE8-$0FEF (https://www.nesdev.org/wiki/MMC4). So a latch responds to the first
-      # row of the tile only (MMC2's latch 0, FIRST_ROW) or to every row (EVERY_ROW). The board calls `watch` after it
-      # read the byte, since "the switching tiles $FD or $FE themselves are drawn using the old CHR-bank". The pages
-      # say nothing of the power-up state: the latch holds $FE and both registers 0, as Mesen2 starts them (plan 47,
-      # decision 4).
+      # responds to $0FD8-$0FDF and $0FE8-$0FEF (https://www.nesdev.org/wiki/MMC4). So a latch responds to the first row
+      # of the tile only (MMC2's latch 0, FIRST_ROW) or to every row (EVERY_ROW). ChrMemory calls `watch`, through
+      # Mmc2::LatchPair, after it read the byte, since "the switching tiles $FD or $FE themselves are drawn using the
+      # old CHR-bank". The pages say nothing of the power-up state: the latch holds $FE and both registers 0, as Mesen2
+      # starts them (plan 47, decision 4).
       class ChrLatch
         # The states, each the index of its bank register.
         ON_FD = 0

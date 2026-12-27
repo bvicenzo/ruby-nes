@@ -94,7 +94,7 @@ module Ruby
         @mapper.battery_ram = bytes
       end
 
-      # The components as Marshal writes them, without the ROM (Mappers::Base#marshal_dump).
+      # The components as Marshal writes them, without the ROM (Mappers::RomlessDump).
       def snapshot = Marshal.dump(components)
 
       # Brings the console back to the moment of `snapshot`, taken from this console or another one of the same

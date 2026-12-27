@@ -51,6 +51,16 @@ module Ruby
         def ppu_read: (Integer address) -> Integer
         def ppu_write: (Integer address, Integer value) -> void
       end
+
+      class PrgMemory
+        def cpu_read: (Integer address, Integer data_bus) -> Integer
+        def write_ram: (Integer address, Integer value) -> void
+      end
+
+      class ChrMemory
+        def ppu_read: (Integer address) -> Integer
+        def ppu_write: (Integer address, Integer value) -> void
+      end
     end
 
     class Console

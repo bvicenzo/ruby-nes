@@ -722,6 +722,24 @@ RSpec.describe Ruby::Nes::Console do
         end
       end
 
+      # The board selects the banks of the PrgMemory the CPU bus reads: a snapshot must keep them one object.
+      context 'and the board switches a bank afterwards' do
+        subject(:console) { described_class.new(cartridge) }
+
+        let(:cartridge) do
+          Cartridges.build(mapper_number: 2, prg_rom: Cartridges.numbered_banks(count: 4, size: 16_384), chr_rom: [])
+        end
+
+        before do
+          console.restore(described_class.new(cartridge).snapshot)
+          console.cpu_bus.write(0x8000, 2)
+        end
+
+        it 'shows the CPU that bank' do
+          expect(console.cpu_bus.read(0x8000)).to eq(2)
+        end
+      end
+
       context(
         'and the cartridge is the MMC3 scanline timing test ROM',
         test_rom: 'mmc3_test_2/rom_singles/4-scanline_timing.nes'

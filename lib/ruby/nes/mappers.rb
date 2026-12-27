@@ -2,6 +2,9 @@
 
 # The boards are loaded first: the factory's table below refers to them.
 require_relative 'mappers/bank_windows'
+require_relative 'mappers/romless_dump'
+require_relative 'mappers/prg_memory'
+require_relative 'mappers/chr_memory'
 require_relative 'mappers/base'
 require_relative 'mappers/nrom'
 require_relative 'mappers/uxrom'
@@ -16,6 +19,7 @@ require_relative 'mappers/camerica'
 require_relative 'mappers/mmc1'
 require_relative 'mappers/mmc3'
 require_relative 'mappers/chr_latch'
+require_relative 'mappers/mmc2/latch_pair'
 require_relative 'mappers/mmc2'
 require_relative 'mappers/mmc4'
 
@@ -27,19 +31,23 @@ module Ruby
     #
     # - cpu_read(address, data_bus) -> the byte left on the CPU data bus; `data_bus` itself when the board does not
     #   drive the bus at that address (open bus). Addresses are $4020-$FFFF.
+    #   The CPU bus reads through the board's `prg_memory` instead, which answers the same (plan 53).
+    # - prg_memory                  -> the Mappers::PrgMemory with the board's PRG ROM and PRG RAM.
     # - cpu_write(address, value)   -> PRG RAM writes and mapper registers; anything else is ignored.
     # - ppu_read(address)           -> the pattern table byte, for $0000-$1FFF.
+    #   The PPU bus reads through the board's `chr_memory` instead, which answers the same (plan 53).
+    # - chr_memory                  -> the Mappers::ChrMemory with the board's CHR ROM or CHR RAM.
     # - ppu_write(address, value)   -> kept by CHR RAM, ignored by CHR ROM.
     # - mirroring                   -> the nametable arrangement the board selects, asked on every nametable access:
     #                                  :horizontal, :vertical, :single_screen_lower, :single_screen_upper or
     #                                  :four_screen.
     # - ppu_address(address)        -> the PPU left `address` on its bus (v outside rendering); MMC3 watches A12.
-    #                                  MMC2 and MMC4 watch their own ppu_read instead (their CHR latches).
+    #                                  MMC2 and MMC4 watch the reads only (their CHR latches).
     # - cpu=, ppu=, register_sync=  -> the CPU (MMC1's clock, MMC3's IRQ line), the PPU (MMC3's A12 clock) and the
     #                                  Console::PpuRegisterSync that catches the PPU up before a register write.
     #
-    # Every board is a Base (mappers/base.rb), which reads PRG ROM and CHR through bank windows; a board with registers
-    # only turns their writes into bank selections.
+    # Every board is a Base (mappers/base.rb), which reads PRG ROM and CHR through bank windows (its PrgMemory and
+    # ChrMemory); a board with registers only turns their writes into bank selections.
     module Mappers
       # Base class of every error raised while building a board for a cartridge.
       class Error < Nes::Error; end

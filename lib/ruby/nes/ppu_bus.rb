@@ -3,8 +3,10 @@
 module Ruby
   module Nes
     # The PPU's 14-bit view of its address space (https://www.nesdev.org/wiki/PPU_memory_map): the pattern tables on the
-    # cartridge at $0000-$1FFF, reached through the mapper's `ppu_read`/`ppu_write`; the nametables at $2000-$2FFF and
-    # their $3000-$3EFF mirror, in VRAM arranged by the mapper's mirroring; and the PPU's palette RAM at $3F00-$3FFF.
+    # cartridge at $0000-$1FFF, read through the mapper's `chr_memory` (Mappers::ChrMemory), asked for once because
+    # boards are of many classes, which ZJIT cannot call directly (plan 53), and written through its `ppu_write`; the
+    # nametables at $2000-$2FFF and their $3000-$3EFF mirror, in VRAM arranged by the mapper's mirroring; and the PPU's
+    # palette RAM at $3F00-$3FFF.
     # The PPU hands only 14-bit addresses ($0000-$3FFF).
     class PpuBus
       NAMETABLES_START = 0x2000
@@ -17,13 +19,14 @@ module Ruby
 
       def initialize(mapper:)
         @mapper = mapper
+        @chr_memory = mapper.chr_memory
         @nametables = Nametables.new(mapper:)
         @palette_ram = PaletteRam.new
       end
 
       def read(address)
         if address < NAMETABLES_START
-          @mapper.ppu_read(address)
+          @chr_memory.ppu_read(address)
         elsif address < PALETTE_START
           @nametables.read(address)
         else
