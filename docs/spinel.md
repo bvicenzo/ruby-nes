@@ -97,7 +97,8 @@ and `CpuBus#read` led the rest. `--warn-widen` and `--emit-rbs` show where the t
   slots required keywords moved the CPU from 8.32 to 8.56 MHz (an earlier session than the table's, both builds
 measured back to back).
 
-**The fix is a file of type seeds, not a change to the code.** `spinel/sig/nes.rbs` holds 24 RBS signatures:
+**The fix is a file of type seeds, not a change to the code.** `spinel/sig/nes.rbs` held 24 RBS signatures when this
+was measured (plan 53 added those of `Mappers::PrgMemory` and `Mappers::ChrMemory`, not compiled since):
 
 - the integer signatures of the devices' `cpu_read`/`cpu_write`;
 - `CpuBus#read`/`write` and `PpuBus#read`/`write` with their nametables and palette RAM;
@@ -205,6 +206,6 @@ The core's design rules (explicit requires, no metaprogramming, integers and pre
 what made it compile. The polymorphic slots (mappers, bus devices) are what cost Spinel its speed, and a type seed
 recovers it without touching the code.
 
-YJIT stays the emulator's runtime: it needs no build step and no type seeds, it already plays at full speed, and it
-runs the window. Spinel is the fastest way to run the same emulation, at the price of a compile step and of checking,
-by digest, that the binary still matches CRuby.
+CRuby stays the emulator's runtime, under YJIT when this was written and under ZJIT since plan 53: it needs no build
+step and no type seeds, it already plays at full speed, and it runs the window. Spinel is the fastest way to run the
+same emulation, at the price of a compile step and of checking, by digest, that the binary still matches CRuby.

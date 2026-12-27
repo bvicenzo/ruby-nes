@@ -24,6 +24,67 @@ zero). Each configuration and variant runs in a process of its own.
 
 ## Findings
 
+### Plan 53: ZJIT across boards (2026-12-27)
+
+Same laptop and Ruby as plan 52. Each run is a process of its own: the earlier games, if any, played untimed
+(`--before`), then 400 warm-up frames and 3 runs of 60 of the measured one, with SMB3's input script. Medians of 6
+alternating rounds (3 for the tree before the plan under ZJIT), in ms per frame. The digests were the same in every run
+of a game.
+
+| Game | ZJIT, alone | ZJIT, after one game | ZJIT, after 6 games | ZJIT before the plan, alone | ZJIT before the plan, after 6 games |
+|---|---|---|---|---|---|
+| Super Mario Bros. 3 | 4.47 | 4.58 | 4.41 | 4.83 | 5.02 |
+| Zelda | 3.86 | 3.85 | 3.77 | 3.96 | 4.28 |
+| Castlevania | 5.12 | 4.37 | 4.62 | 4.53 | 5.46 |
+| Punch-Out!! | 4.65 | 4.23 | 4.34 | 4.56 | 5.91 |
+
+"One game" is 700 frames of SMB3 (of Zelda before SMB3), "6 games" 120 frames of each of SMB3, Zelda, Castlevania,
+Punch-Out!!, Bomberman II and Mario Bros. The machine was noisy: single runs went up to 8.93 ms alone.
+
+| Game | YJIT, alone | YJIT, after 6 games | YJIT before the plan, alone | Change, alone |
+|---|---|---|---|---|
+| Super Mario Bros. 3 | 6.19 | 6.21 | 6.21 | -0.3% |
+| Zelda | 5.38 | 5.55 | 5.33 | +0.9% |
+| Castlevania | 6.17 | 6.10 | 5.94 | +3.9% |
+| Punch-Out!! | 6.05 | 6.21 | 6.10 | -0.8% |
+
+**A game played after others is now as fast as alone under ZJIT:** at most 2.5% slower. The two causes were call sites
+whose receiver was the board, of another class in each game:
+
+- **`@mapper.cpu_read` in `CpuBus#read`:** `--zjit-trace-exits` shows the guard on `Mappers::Mmc3`'s class failing there
+  at every read of Zelda's program after 700 frames of SMB3, 9.07 ms a frame against 3.57 alone. After 300 frames of
+  SMB3 it did not happen. With the read in `Mappers::PrgMemory`, 3.64 ms. A copy of `cpu_read` in each board: 8.82.
+- **`@mapper.ppu_read` in `PpuBus#read`:** no exits, but once ZJIT had seen boards of four classes it made the call
+  generic, 20 282 more `send_polymorphic_fallback` a frame, the PPU's 20 160 pattern reads. Punch-Out!! after the 6
+  games took 5.06 and 8.20 ms; with the read in `Mappers::ChrMemory`, 4.23. Its `watcher` is of two classes (MMC3's,
+  MMC2's), which did not matter: after 1500 frames of the other board, at most 6% over alone (one run each).
+
+**In the window the gain holds.** The real ROM browser and window (hidden, volume 0), driven by a script: the previews
+of 6 games, then 700 frames each of SMB3, Zelda and Castlevania, back to the list in between. Median ms of work per
+frame, the present left out, over each game's last 400 frames; one run each, one at a time:
+
+| Tree | JIT | SMB3 | Zelda | Castlevania | Frames over 16.6 ms in the games |
+|---|---|---|---|---|---|
+| after the plan | ZJIT | 4.53 | 3.61 | 3.61 | 1 of 2100 |
+| after the plan | YJIT | 5.20 | 4.34 | 4.83 | 1 of 2100 |
+| before the plan | ZJIT | 7.53 | 3.71 | 7.66 | 5 of 2100 |
+| before the plan | YJIT | 5.75 | 4.84 | 5.30 | 1 of 2100 |
+
+**Castlevania loses a few percent under YJIT:** +3.9%, +8.0% (12 rounds), +3.9% and +2.4% in four sessions, over the 2%
+budget; the other games stay within 1%. The cause was not found: the sends, exits and compiled blocks are the same and
+the compiled instructions 1% more; `ChrMemory` alone costs nothing (5.63 ms against 5.68), so it seems to come with
+`PrgMemory`; the order of the instance variables does not change it. The single window runs above do not show the loss.
+
+**Start-up stays much the same** (SMB3 from power-on, the JIT enabled at runtime, 1200 frames, 3 runs each): 6 late
+frames under ZJIT and 7 under YJIT; the worst accumulated delay 68-108 ms under ZJIT and 40-68 under YJIT.
+
+**The slow test suite is slower under ZJIT**, so it stays under YJIT: its three longest files took 4 min 39 s against 2
+min 7 s (one run of each, side by side), and one example, blargg's `all_instrs`, 46.1 s against 17.4. The cause was not
+found: the exit trace of that example is empty, and the same program run by a plain script, with or without RSpec
+loaded, takes about 4.5 ms a frame under ZJIT and 4.9 under YJIT.
+
+**ZJIT is the default JIT since this plan**, the user's decision on these numbers.
+
 ### Plan 52: Ruby 4.1.0 (2026-12-26)
 
 Same laptop as plans 48 and 51 (mains power, `performance` profile), the same tree on both Rubies, each run a process
