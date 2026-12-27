@@ -24,6 +24,51 @@ zero). Each configuration and variant runs in a process of its own.
 
 ## Findings
 
+### Plan 52: Ruby 4.1.0 (2026-12-26)
+
+Same laptop as plans 48 and 51 (mains power, `performance` profile), the same tree on both Rubies, each run a process
+of its own, YJIT and ZJIT alternating. Medians; every SMB3 run of `bench/frame.rb` gave `f0903fbc59bf` / `10369a5b40df`.
+
+| Workload | JIT | 4.0.10 | 4.1.0 | Change |
+|---|---|---|---|---|
+| Frames (fps) | interpreter | 24.5 | 24.6 | 0% (one run each) |
+| Frames (fps) | yjit | 86.9 (3 runs) | 152.3 (10 runs) | +75% |
+| Frames (fps) | zjit | 67.5 (3 runs) | 212.3 (14 runs) | +215% |
+| nestest (MHz) | interpreter | 2.7 | 2.6 | -4% (one run each) |
+| nestest (MHz) | yjit | 15.6 (3 runs) | 20.9 (3 runs) | +34% |
+| nestest (MHz) | zjit | 6.0 (3 runs) | 24.0 (3 runs) | +298% |
+
+**ZJIT is the faster JIT on one game,** by about 39% on SMB3's frames and 15% on nestest. One ZJIT run read 61 fps with
+a 65% spread and the YJIT run after it 114: a disturbance of the machine, kept in the medians and not seen again in the
+later runs. The rest fall in two groups (about 200 and 225 fps, YJIT's 144 and 165), which move both JITs together.
+`--zjit-num-profiles=50`, +13% on 4.0.10, reads 229 fps against 207 (3 alternating runs).
+
+**Start-up is much the same.** From power-on, with the JIT enabled at runtime as the command line does, 6 frames of
+1800 took longer than 16.6 ms under ZJIT and 7-8 under YJIT. The worst accumulated delay was 73-80 ms under ZJIT and
+36-46 under YJIT; peak memory 58 and 64 MB.
+
+**ZJIT loses its lead when one process runs several boards.** Median ms per frame, all under the 16.6 ms of 60 fps:
+
+| Case | YJIT | ZJIT |
+|---|---|---|
+| SMB3 alone | 6.71 | 4.51 |
+| SMB3 after 120 frames of each of 6 games | 6.70 | 6.94 |
+| Zelda alone | 6.01 | 4.38 |
+| Zelda after the 6 games | 6.20 | 6.30 |
+| Castlevania alone | 6.40 | 5.01 |
+| Castlevania after the 6 games | 6.96 | 6.12 |
+| Zelda after 700 frames of SMB3 | 5.79 | 9.98 |
+| Castlevania after those two | 6.47 | 10.23 |
+
+The 6 games stand for the ROM browser, whose previews run a console each; it was simulated, not measured in the window.
+In Zelda after SMB3, ZJIT's statistics count 27 289 `guard_type_failure` side exits a frame, each asking for a
+recompilation, exactly the calls of `Mappers::Base#cpu_read`; Zelda alone has none at that scale. The code compiled for
+the first board seems not to be compiled again for the second; which guard fails was not traced. The slow suite shows
+the same: its longest test ROM examples took 15 and 17 s under YJIT, 65 and 75 s under ZJIT.
+
+**The variants** (Results, below) had spreads up to 32% and a slow YJIT baseline (15.85 MHz against 20.9 above), so no
+earlier verdict is changed by them. The dispatch table of lambdas, once better under ZJIT, now reads worse there too.
+
 ### Plan 51: ZJIT's side exits (2026-12-10)
 
 Same laptop, Ruby and conditions as plan 48. Each step was measured against the tree with the steps kept before it,
@@ -1437,3 +1482,59 @@ ruby 4.0.10 (2026-11-19 revision a704b7cd95) +PRISM [x86_64-linux]; x86_64-pc-li
 | interpreter | 27.3 | 36.7 | 45% | 2.6% | f0903fbc59bf | 10369a5b40df |
 | yjit | 89.7 | 11.2 | 149% | 2.0% | f0903fbc59bf | 10369a5b40df |
 | zjit | 76.6 | 13.1 | 127% | 2.9% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-26 — Ruby 4.1.0 — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 21.5 | 46.6 | 36% | 2.5% | f0903fbc59bf | 10369a5b40df |
+| yjit | 141.5 | 7.1 | 236% | 3.8% | f0903fbc59bf | 10369a5b40df |
+| zjit | 194.9 | 5.1 | 324% | 5.4% | f0903fbc59bf | 10369a5b40df |
+
+### 2026-12-26 — CPU baseline (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 2.31 | 129% | 1.7% | — |
+| yjit | baseline | 16.83 | 940% | 7.3% | — |
+| zjit | baseline | 18.24 | 1019% | 2.0% | — |
+
+### 2026-12-26 — CPU variants (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux]; x86_64-pc-linux
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 2.33 | 130% | 1.3% | — |
+| interpreter | dispatch_lambda_table | 2.38 | 133% | 14.3% | +2.3% |
+| interpreter | memory_string | 2.27 | 127% | 2.2% | -2.5% |
+| interpreter | memory_io_buffer | 2.20 | 123% | 1.2% | -5.4% |
+| interpreter | bits_helpers | 2.19 | 122% | 3.2% | -6.0% |
+| interpreter | interrupt_poll_inline | 3.23 | 180% | 31.9% | +38.7% |
+| yjit | baseline | 15.85 | 886% | 2.6% | — |
+| yjit | dispatch_lambda_table | 12.33 | 689% | 1.1% | -22.2% |
+| yjit | memory_string | 15.51 | 867% | 2.1% | -2.2% |
+| yjit | memory_io_buffer | 12.56 | 702% | 1.0% | -20.8% |
+| yjit | bits_helpers | 18.58 | 1038% | 1.5% | +17.2% |
+| yjit | interrupt_poll_inline | 21.43 | 1197% | 1.8% | +35.2% |
+| zjit | baseline | 23.38 | 1306% | 2.5% | — |
+| zjit | dispatch_lambda_table | 19.79 | 1106% | 23.4% | -15.3% |
+| zjit | memory_string | 15.37 | 859% | 1.2% | -34.2% |
+| zjit | memory_io_buffer | 19.79 | 1106% | 0.2% | -15.4% |
+| zjit | bits_helpers | 21.82 | 1219% | 1.7% | -6.6% |
+| zjit | interrupt_poll_inline | 24.44 | 1366% | 0.3% | +4.6% |
+
+### 2026-12-26 — Ruby 4.1.0: the window (`rake bench:frontends`)
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux], nestest in the raylib window, unpaced, 600 frames,
+medians.
+
+| Backend | JIT | Present (ms) | Frame (ms) | Frames per second |
+|---|---|---|---|---|
+| raylib | interpreter | 0.41 | 35.14 | 28.5 |
+| raylib | yjit | 0.28 | 5.36 | 186.7 |
+| raylib | zjit | 0.28 | 4.30 | 232.7 |

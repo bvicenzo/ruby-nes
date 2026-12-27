@@ -82,6 +82,7 @@ Conventions (see also `CLAUDE.md`):
 | 49 | [The window's specs in CI](49-window-specs-in-ci.md) | 41 | done |
 | 50 | [Bee 52's mirroring](50-bee-52-mirroring.md) | 46 | done |
 | 51 | [ZJIT's fallbacks](51-zjit-fallbacks.md) | 48 | done |
+| 52 | [Ruby 4.1](52-ruby-4-1.md) | 51 | done |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
