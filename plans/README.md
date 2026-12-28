@@ -84,6 +84,7 @@ Conventions (see also `CLAUDE.md`):
 | 51 | [ZJIT's fallbacks](51-zjit-fallbacks.md) | 48 | done |
 | 52 | [Ruby 4.1](52-ruby-4-1.md) | 51 | done |
 | 53 | [ZJIT across boards](53-zjit-across-boards.md) | 52 | done |
+| 54 | [Spinel revisited](54-spinel-revisited.md) | 26, 52, 53 | todo |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
