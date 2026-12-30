@@ -7,8 +7,9 @@ namespace :bench do
   # at most. The tasks load the benchmark when they run, not when rake starts: other tasks (build, rubocop) must not
   # depend on the emulator loading.
   append_report = ->(report_class, title:, measurements:) do
-    brand = `sysctl -n machdep.cpu.brand_string 2>/dev/null`.strip
-    machine = brand.empty? ? RbConfig::CONFIG['host'] : brand
+    require_relative '../bench/benchmark_machine'
+
+    machine = BenchmarkMachine.name
     report = report_class.new(title:, date: Date.today, ruby: RUBY_DESCRIPTION, machine:, measurements:)
     markdown = report.to_markdown
     File.write(File.expand_path('../docs/benchmarks.md', __dir__), "\n#{markdown}", mode: 'a')
@@ -116,16 +117,20 @@ namespace :bench do
     puts Vernier::Output::Top.new(result, 40).output, "The whole profile (Firefox Profiler format): #{path}"
   end
 
-  # Plan 26: the programs of spinel/ run under no JIT, YJIT and ZJIT, then compiled by Spinel (`rake spinel:fetch`)
-  # without the type seeds of spinel/sig, with them, and with them and integers that wrap instead of raising, so every
-  # row of a table comes from the same source.
-  desc 'Measure nestest and Super Mario Bros. 3 on CRuby and as Spinel binaries; append tables to docs/benchmarks.md'
+  # Plans 26 and 54: the programs of spinel/ run under no JIT, YJIT and ZJIT, then compiled by every Spinel release
+  # built under tmp/spinel (`rake spinel:fetch`) under each set of flags of SpinelBenchmark::Build, so every row of a
+  # table comes from the same source.
+  desc(
+    'Measure nestest and Super Mario Bros. 3 on CRuby and compiled by every Spinel release built; append tables to ' \
+    'docs/benchmarks.md'
+  )
   task :spinel do
     require 'date'
     require 'json'
     require 'open3'
     require_relative '../bench/cpu_benchmark'
     require_relative '../bench/frame_benchmark'
+    require_relative '../bench/spinel_benchmark'
 
     requirement = TestRoms.requirement
     unavailable_reason = requirement.skip_reason([Nestest::ROM_PATH, Nestest::LOG_PATH])
@@ -134,35 +139,29 @@ namespace :bench do
     abort format(FrameBenchmark::CommandLine::MISSING_ROM, path: frame_defaults[:rom]) unless
       File.exist?(frame_defaults[:rom])
 
-    compiler = File.expand_path('../tmp/spinel/bin/spinel', __dir__)
-    abort "Spinel is not built: run `rake spinel:fetch` first (#{compiler})" unless File.executable?(compiler)
+    builds = SpinelBenchmark::Build.every(SpinelBenchmark::Release.built)
+    abort 'No Spinel release is built: run `rake spinel:fetch` first' if builds.empty?
 
-    signatures = File.expand_path('../spinel/sig', __dir__)
-    builds = {
-      'spinel' => [],
-      'spinel + RBS' => ['--rbs', signatures],
-      'spinel + RBS, wrap' => ['--rbs', signatures, '--int-overflow=wrap']
-    }
     build_directory = File.expand_path('../tmp/spinel-build', __dir__)
     FileUtils.mkdir_p(build_directory)
     # A JIT inherited from the environment would run the 'interpreter' row under YJIT: each program runs with none.
     no_inherited_jit = { 'RUBYOPT' => nil, 'RUBY_YJIT_ENABLE' => nil, 'RUBY_ZJIT_ENABLE' => nil }
     # Each row is named by the configuration it ran under: the CRuby rows' report must match their flags, the compiled
     # ones must report Spinel, then take the name of their build.
-    runs = ->(program) do
+    runs_of = ->(program) do
       script = File.expand_path("../spinel/#{program}.rb", __dir__)
       cruby = CpuBenchmark::Configuration::FLAGS.map do |name, flags|
         { name:, reported: name, command: [RbConfig.ruby, *flags, script] }
       end
-      compiled = builds.each_with_index.map do |(name, flags), index|
-        binary = File.join(build_directory, "#{program}-#{index}")
-        sh compiler, script, '-o', binary, *flags
-        { name:, reported: 'spinel', command: [binary] }
+      compiled = builds.map do |build|
+        binary = build.binary(program, directory: build_directory)
+        sh(*build.command(script, binary:))
+        { name: build.name, reported: 'spinel', command: [binary] }
       end
       cruby + compiled
     end
-    measure_each = ->(program, arguments) do
-      runs.call(program).map do |run|
+    measure_each = ->(program, runs, arguments) do
+      runs.map do |run|
         puts "#{program} / #{run[:name]}…"
         output, status = Open3.capture2(no_inherited_jit, *run[:command], *arguments.map(&:to_s))
         abort "spinel/#{program}.rb failed under #{run[:name]}" unless status.success?
@@ -182,17 +181,21 @@ namespace :bench do
       *cpu_defaults.values_at(:cycles, :warm_up_runs, :measured_runs)
     ]
     frame_arguments = frame_defaults.values_at(:rom, :input, :warm_up_frames, :frames_per_run, :measured_runs)
-    # Both programs are measured before either table is written, so a failure leaves docs/benchmarks.md as it was.
-    cpu_measurements = measure_each.call('cpu', cpu_arguments)
-    frame_measurements = measure_each.call('frames', frame_arguments)
+    # Everything is compiled before anything is measured, so the measurements follow one another on a machine that has
+    # settled, and both programs are measured before either table is written, so a failure leaves docs/benchmarks.md
+    # as it was.
+    cpu_runs = runs_of.call('cpu')
+    frame_runs = runs_of.call('frames')
+    cpu_measurements = measure_each.call('cpu', cpu_runs, cpu_arguments)
+    frame_measurements = measure_each.call('frames', frame_runs, frame_arguments)
     append_report.call(
       CpuBenchmark::Report,
-      title: "Plan 26: CPU on CRuby and Spinel (#{workload_description.call})",
+      title: "CPU on CRuby and Spinel (#{workload_description.call})",
       measurements: cpu_measurements
     )
     append_report.call(
       FrameBenchmark::Report,
-      title: "Plan 26: frames on CRuby and Spinel — #{frame_workload_description.call(frame_defaults)}",
+      title: "Frames on CRuby and Spinel — #{frame_workload_description.call(frame_defaults)}",
       measurements: frame_measurements
     )
   end
