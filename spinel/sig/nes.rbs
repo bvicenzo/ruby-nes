@@ -1,13 +1,72 @@
-# Type seeds for Spinel (plan 26): `spinel --rbs spinel/sig` pins these slots before inference. Without them, the
-# mappers' hierarchy and the buses' device slots meet several classes, the integers flowing through them widen to
-# untyped, and every operation on them takes Spinel's boxed slow path (docs/spinel.md). CRuby never reads this file;
-# Spinel refuses to compile when a value it can see contradicts a seed.
+# Type seeds for Spinel (plans 26 and 54): `spinel --rbs spinel/sig` pins these slots before inference. Without them,
+# the mappers' hierarchy and the buses' device slots meet several classes, the integers flowing through them widen to
+# untyped, and every operation on them takes Spinel's boxed slow path (docs/spinel.md). CRuby never reads this file.
+#
+# Two kinds of seeds: the integer signatures of the devices the buses reach, and the instance variables of the console,
+# the CPU, the PPU, their buses and the cartridge's memories whose class never changes. The second kind is what counts
+# since Spinel 2026.12.22: it drops an Integer signature that a boxed value may reach, and typed state leaves fewer
+# boxes to reach one.
+#
+# Left out: variables that hold several classes (`@watcher`), integers and booleans that may be nil (`@sync_cycle`,
+# `@overflow_dot`), and the arrays whose seed Spinel drops because a box reaches them (`PrgMemory@rom`,
+# `ChrMemory@bytes`, `Nametables@physical_pages`). An object that may be nil is seeded as optional.
+#
+# A seed is an assertion Spinel trusts: it refuses to compile when a value it can see contradicts one, but doesn't check
+# the values it can't see. spec/spinel/type_seeds_spec.rb checks the instance variables on a console playing nestest.
+# The bus slots are seeded as Console fills them, the only place that builds a bus outside the specs.
 module Ruby
   module Nes
     class Cpu
       @accumulator: Integer
       @index_x: Integer
       @index_y: Integer
+      @bus: Ruby::Nes::CpuBus
+      @program_counter: Integer
+      @status: Ruby::Nes::Cpu::Status
+      @shifter: Ruby::Nes::Cpu::Shifter
+      @stack: Ruby::Nes::Cpu::Stack
+      @interrupt_lines: Ruby::Nes::Cpu::InterruptLines
+      @interrupt_sync: Ruby::Nes::Console::PpuRegisterSync?
+      @cycles: Integer
+      @jammed: bool
+
+      class InterruptLines
+        @status: Ruby::Nes::Cpu::Status
+        @nmi_detector: Ruby::Nes::Cpu::NmiDetector
+        @irq_line: Ruby::Nes::Cpu::IrqLine
+        @early_poll_cycles: Integer
+        @skip_poll: bool
+      end
+
+      class IrqLine
+        @sources: Integer
+        @asserted_cycle: Integer
+        @released_cycle: Integer
+      end
+
+      class NmiDetector
+        @line: bool
+        @pending: bool
+        @edge_cycle: Integer
+      end
+
+      class Shifter
+        @status: Ruby::Nes::Cpu::Status
+      end
+
+      class Stack
+        @bus: Ruby::Nes::CpuBus
+        @pointer: Integer
+      end
+
+      class Status
+        @carry: bool
+        @zero: bool
+        @interrupt_disable: bool
+        @decimal: bool
+        @overflow: bool
+        @negative: bool
+      end
     end
 
     module Input
@@ -19,26 +78,49 @@ module Ruby
 
     class CpuBus
       @data_bus: Integer
+      @mapper: Ruby::Nes::Mappers::Base
+      @prg_memory: Ruby::Nes::Mappers::PrgMemory
+      @ppu_registers: Ruby::Nes::Console::PpuRegisterSync
+      @apu_registers: Ruby::Nes::Apu
+      @controller_ports: Ruby::Nes::Input::ControllerPorts
+      @ram: Array[Integer]
+      @oam_dma: Ruby::Nes::CpuBus::OamDma
+
+      def read: (Integer address) -> Integer
+      def write: (Integer address, Integer value) -> void
 
       module Disconnected
         def self.cpu_read: (Integer address, Integer data_bus) -> Integer
         def self.cpu_write: (Integer address, Integer value) -> void
       end
 
-      def read: (Integer address) -> Integer
-      def write: (Integer address, Integer value) -> void
+      class OamDma
+        @bus: Ruby::Nes::CpuBus
+        @ppu_registers: Ruby::Nes::Console::PpuRegisterSync
+        @pending: bool
+      end
     end
 
     class PpuBus
+      @mapper: Ruby::Nes::Mappers::Base
+      @chr_memory: Ruby::Nes::Mappers::ChrMemory
+      @nametables: Ruby::Nes::PpuBus::Nametables
+      @palette_ram: Ruby::Nes::PpuBus::PaletteRam
+
       def read: (Integer address) -> Integer
       def write: (Integer address, Integer value) -> void
 
       class Nametables
+        @vram: Array[Integer]
+
         def read: (Integer address) -> Integer
         def write: (Integer address, Integer value) -> void
       end
 
       class PaletteRam
+        @entries: Array[Integer]
+        @observer: Ruby::Nes::Ppu::Picture?
+
         def read: (Integer address) -> Integer
         def write: (Integer address, Integer colour) -> void
       end
@@ -53,17 +135,44 @@ module Ruby
       end
 
       class PrgMemory
+        @windows: Ruby::Nes::Mappers::BankWindows
+        @window_offsets: Array[Integer]
+        @ram_enabled: bool
+        @ram: Array[Integer]
+        @battery: bool
+
         def cpu_read: (Integer address, Integer data_bus) -> Integer
         def write_ram: (Integer address, Integer value) -> void
       end
 
       class ChrMemory
+        @writable: bool
+        @windows: Ruby::Nes::Mappers::BankWindows
+        @window_offsets: Array[Integer]
+
         def ppu_read: (Integer address) -> Integer
         def ppu_write: (Integer address, Integer value) -> void
+      end
+
+      class BankWindows
+        @memory_size: Integer
+        @window_size: Integer
+        @first_address: Integer
+        @piece_count: Integer
+        @offsets: Array[Integer]
       end
     end
 
     class Console
+      @cartridge: Ruby::Nes::Cartridge
+      @mapper: Ruby::Nes::Mappers::Base
+      @ppu_bus: Ruby::Nes::PpuBus
+      @ppu: Ruby::Nes::Ppu
+      @audio_samples: Ruby::Nes::Audio::SampleBuffer
+      @apu: Ruby::Nes::Apu
+      @cpu_bus: Ruby::Nes::CpuBus
+      @cpu: Ruby::Nes::Cpu
+
       class PpuRegisterSync
         def cpu_read: (Integer address, Integer data_bus) -> Integer
         def cpu_write: (Integer address, Integer value) -> void
@@ -73,6 +182,186 @@ module Ruby
     class Apu
       def cpu_read: (Integer address, Integer data_bus) -> Integer
       def cpu_write: (Integer address, Integer value) -> void
+    end
+
+    class Ppu
+      @bus: Ruby::Nes::PpuBus
+      @nmi_input: Ruby::Nes::Cpu?
+      @scroll_registers: Ruby::Nes::Ppu::ScrollRegisters
+      @oam: Ruby::Nes::Ppu::Oam
+      @frame_timing: Ruby::Nes::Ppu::FrameTiming
+      @vertical_blank: Ruby::Nes::Ppu::VerticalBlank
+      @sprite_status: Ruby::Nes::Ppu::SpriteStatus
+      @sprite_renderer: Ruby::Nes::Ppu::SpriteRenderer
+      @renderer: Ruby::Nes::Ppu::Renderer
+      @data_port: Ruby::Nes::Ppu::DataPort
+      @clock: Ruby::Nes::Ppu::DotClock
+      @io_latch: Ruby::Nes::Ppu::IoLatch
+      @writes_ignored: bool
+
+      class BackgroundFetcher
+        @bus: Ruby::Nes::PpuBus
+        @scroll_registers: Ruby::Nes::Ppu::ScrollRegisters
+        @pattern_table: Integer
+        @tile: Integer
+        @palette: Integer
+        @pattern_low: Integer
+        @pattern_high: Integer
+      end
+
+      class DataPort
+        @bus: Ruby::Nes::PpuBus
+        @scroll_registers: Ruby::Nes::Ppu::ScrollRegisters
+        @frame_timing: Ruby::Nes::Ppu::FrameTiming
+        @increment: Integer
+        @colour_mask: Integer
+        @buffer: Integer
+      end
+
+      class DotClock
+        @elapsed_dots: Integer
+      end
+
+      class FrameTiming
+        @events: Ruby::Nes::Ppu
+        @scanline: Integer
+        @dot: Integer
+        @odd_frame: bool
+        @rendering_enabled: bool
+        @skip_rendering_enabled: bool
+        @frame_number: Integer
+        @vertical_blank_cancelled: bool
+      end
+
+      class IoLatch
+        @clock: Ruby::Nes::Ppu::DotClock
+        @value: Integer
+        @loaded_at: Array[Integer]
+        @oldest_load: Integer
+      end
+
+      class LayerVisibility
+        @enabled: bool
+        @left_columns_shown: bool
+        @first_visible_column: Integer
+      end
+
+      class Oam
+        @bytes: Array[Integer]
+        @address: Integer
+      end
+
+      class OverflowSearch
+        @oam: Ruby::Nes::Ppu::Oam
+      end
+
+      class Picture
+        @palette_ram: Ruby::Nes::PpuBus::PaletteRam
+        @frame_buffer: Array[Integer]
+        @drawn_frame: Array[Integer]
+        @colours: Array[Integer]
+        @colour_mask: Integer
+        @emphasis: Integer
+      end
+
+      class PixelComposer
+        @picture: Ruby::Nes::Ppu::Picture
+        @drawn_frame: Array[Integer]
+        @colours: Array[Integer]
+        @sprite_entries: Array[Integer]
+        @multiplexer: Ruby::Nes::Ppu::PriorityMultiplexer
+      end
+
+      class PriorityMultiplexer
+        @sprite_zero_hit: Ruby::Nes::Ppu::SpriteZeroHit
+      end
+
+      class RenderSchedule
+        @visible_line: Array[Integer]
+        @pre_render_line: Array[Integer]
+      end
+
+      class Renderer
+        @scroll_registers: Ruby::Nes::Ppu::ScrollRegisters
+        @fetcher: Ruby::Nes::Ppu::BackgroundFetcher
+        @picture: Ruby::Nes::Ppu::Picture
+        @sprite_renderer: Ruby::Nes::Ppu::SpriteRenderer
+        @sprite_entries: Array[Integer]
+        @schedule: Ruby::Nes::Ppu::RenderSchedule
+        @background_visibility: Ruby::Nes::Ppu::LayerVisibility
+        @sprite_visibility: Ruby::Nes::Ppu::LayerVisibility
+        @clock: Ruby::Nes::Ppu::DotClock
+        @composer: Ruby::Nes::Ppu::PixelComposer
+        @pattern_low: Integer
+        @pattern_high: Integer
+        @attribute_low: Integer
+        @attribute_high: Integer
+      end
+
+      class ScrollRegisters
+        @vram_address: Integer
+        @temporary_address: Integer
+        @fine_x: Integer
+        @second_write: bool
+      end
+
+      class SecondaryOam
+        @bytes: Array[Integer]
+        @count: Integer
+        @sprite_zero_selected: bool
+      end
+
+      class SpriteEvaluation
+        @oam: Ruby::Nes::Ppu::Oam
+        @secondary_oam: Ruby::Nes::Ppu::SecondaryOam
+        @status: Ruby::Nes::Ppu::SpriteStatus
+        @overflow_search: Ruby::Nes::Ppu::OverflowSearch
+        @sprite_height: Integer
+      end
+
+      class SpriteFetcher
+        @bus: Ruby::Nes::PpuBus
+        @secondary_oam: Ruby::Nes::Ppu::SecondaryOam
+        @line: Ruby::Nes::Ppu::SpriteLine
+        @address: Integer
+        @pattern_low: Integer
+        @pattern_high: Integer
+      end
+
+      class SpriteLine
+        @entries: Array[Integer]
+      end
+
+      module SpritePatternAddress
+        class EightByEight
+          @pattern_table: Integer
+        end
+      end
+
+      class SpriteRenderer
+        @oam: Ruby::Nes::Ppu::Oam
+        @evaluation: Ruby::Nes::Ppu::SpriteEvaluation
+        @fetcher: Ruby::Nes::Ppu::SpriteFetcher
+        @line: Ruby::Nes::Ppu::SpriteLine
+        @eight_by_eight: Ruby::Nes::Ppu::SpritePatternAddress::EightByEight
+        @eight_by_sixteen: Ruby::Nes::Ppu::SpritePatternAddress::EightBySixteen
+        @clock: Ruby::Nes::Ppu::DotClock
+      end
+
+      class SpriteStatus
+        @clock: Ruby::Nes::Ppu::DotClock
+        @bits: Integer
+      end
+
+      class SpriteZeroHit
+        @status: Ruby::Nes::Ppu::SpriteStatus
+      end
+
+      class VerticalBlank
+        @nmi_output: Ruby::Nes::Ppu
+        @flag_set: bool
+        @nmi_enabled: bool
+      end
     end
   end
 end

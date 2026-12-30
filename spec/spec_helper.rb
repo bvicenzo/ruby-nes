@@ -47,6 +47,7 @@ require_relative 'support/shape_samples'
 require_relative 'support/signals'
 require_relative 'support/silent_unix_socket'
 require_relative 'support/test_roms'
+require_relative 'support/type_seeds'
 require_relative 'support/waveforms'
 
 RSpec.configure do |config|

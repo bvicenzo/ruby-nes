@@ -8,6 +8,8 @@ gemspec
 group :development, :test do
   gem 'irb'
   gem 'rake', '>= 13.0'
+  # Parses the type seeds of spinel/sig in the specs (plan 54).
+  gem 'rbs'
   gem 'rspec', '~> 3.13'
   gem 'rubocop', require: false
   gem 'rubocop-rake', require: false
