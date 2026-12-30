@@ -84,7 +84,7 @@ Conventions (see also `CLAUDE.md`):
 | 51 | [ZJIT's fallbacks](51-zjit-fallbacks.md) | 48 | done |
 | 52 | [Ruby 4.1](52-ruby-4-1.md) | 51 | done |
 | 53 | [ZJIT across boards](53-zjit-across-boards.md) | 52 | done |
-| 54 | [Spinel revisited](54-spinel-revisited.md) | 26, 52, 53 | todo |
+| 54 | [Spinel revisited](54-spinel-revisited.md) | 26, 52, 53 | done |
 
 Plans 11, 15 and 19 only depend on the bus, so they can be pulled forward if the CPU work gets tiring.
 
@@ -106,6 +106,10 @@ Super Mario Bros. 3 headless at 95 fps out of the box, 179 fps with RBS type see
 The window does not run under Spinel yet (bugs in Spinel), so there is no playable `bin/ruby-nes`; YJIT stays the
 runtime (`docs/spinel.md`).
 
+Plan 54 measured it again on Linux, with Ruby 4.1 and Spinel 2026.12.22.1: 318 fps against ZJIT's 218, but only with
+type seeds that now cover the core's instance variables; without seeds, 105. The window still does not compile, and
+ZJIT stays the runtime.
+
 Plans 34-38 and 40 turn the emulator into something to play with, as a console is. First the progress is kept: battery
 saves (34), then save states (35), which Marshal can write whole (a probe restored SMB3's console to the same digests).
 Then the couch: the USB gamepad (36, which only needs plan 18 and can be pulled forward), a ROM list with previews (37),
@@ -121,7 +125,7 @@ and can go before 35.
 ## Backlog (not planned)
 
 - A playable `bin/ruby-nes` compiled by Spinel: the window, once Spinel's bugs listed in `docs/spinel.md` are fixed
-  (plan 26, decision 8).
+  (plan 26, decision 8; plan 54 tried 2026.12.22.1 and `master`, and neither gives an executable).
 - A TV-like border in the backdrop colour around the picture (plan 27, decision 3; plan 27 itself won't be done),
   which needs the backdrop colour of every frame from the PPU.
 - Artwork for the ROM list downloaded from libretro-thumbnails (plan 37, open decision 2, option (c)).

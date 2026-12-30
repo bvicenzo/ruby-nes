@@ -1,6 +1,6 @@
 # 54 — Spinel revisited
 
-**Status:** todo
+**Status:** done (2026-12-29)
 
 **Depends on:** 26 (the Spinel experiment), 52 (Ruby 4.1), 53 (ZJIT across boards, the default JIT)
 
@@ -64,11 +64,15 @@ In:
 
 1. **Tools.** `rake spinel:fetch` takes the release to build, the pinned one by default, each in a directory of its
    own under `tmp/spinel/`. `rake bench:spinel` measures the releases that are built side by side, each row naming its
-   release, and its titles no longer say "Plan 26".
+   release, and its titles no longer say "Plan 26". What the tasks decide moves to classes with specs:
+   - `SpinelBenchmark::Release`: a release's archive, directory and compiler, whether it is built, and the built ones
+     from the oldest to the newest;
+   - `SpinelBenchmark::Build`: a release with a set of compiler flags, the row it is named by, its command and binary;
+   - `BenchmarkMachine.name`: the processor's name on macOS and on Linux, where the reports gave only the host triple.
 2. **The measurement.** nestest and Super Mario Bros. 3 with no JIT, under YJIT and ZJIT, and compiled by 2026.10.25
    and 2026.12.22.1, each without seeds, with them, and with them and wrapping integers.
 3. **The slowdown.** Find the release it came with (2026.11.29 lies between the two), profile the slow binary, and try
-   to win the speed back with type seeds or compiler flags.
+   to win the speed back with type seeds or compiler flags, `--jobs=1` first (§ Design notes).
 4. **The bugs.** Test the seven again and reduce the new ones to small programs.
 5. **The window.** Record how far `exe/ruby-nes` gets, on the release and on `master`.
 6. **The documents.** `docs/spinel.md` rewritten for the new release, keeping plan 26's results as history;
@@ -91,45 +95,105 @@ Settled with the user on 2026-12-28:
 2. **The window is only recorded.** `exe/ruby-nes` compiles with neither the latest release nor `master`, so
    workarounds would be written against a moving target.
 3. **Bug reports are drafted, not filed.** Each goes to `docs/spinel.md` ready to file; filing them is the user's call.
+4. **A compiler flag that wins speed back becomes a fourth build** of both releases. The rows with the default flags
+   stay in the tables: they are what Spinel gives with no tuning. None did: `--jobs=1` gave 2% with the old seeds, and
+   about 5% with the new ones, the size of the noise, so there is no fourth build.
+5. **The reports name the processor** on Linux too, from now on. The old sections of `docs/benchmarks.md` stay as they
+   are.
+
+Taken while implementing, and confirmed by the user with the code on 2026-12-29:
+
+6. **The seeds now type the instance variables** of the console, the CPU, the PPU, their buses and the cartridge's
+   memories, not only the devices' signatures (§ The slowdown). The APU's and the boards' are left out: seeding them
+   too gained nothing measurable on the pinned release.
+7. **A spec holds the seeds against real objects** (`TypeSeeds`, `spec/spinel/type_seeds_spec.rb`), which the plan
+   didn't foresee. Spinel trusts a seed about what it can't see and ignores one that names nothing, so a wrong or stale
+   one would go unnoticed; the spec found a false one on its first run (`Console@audio_sample_rate` is nil without
+   audio). It parses the file with the `rbs` gem, already in `Gemfile.lock` through `irb` and now named in the
+   `Gemfile`.
 
 ## Design notes
 
 - **Order of the measurements.** Rounds alternate the configurations, and the verdict rests on their medians, not on
   one pass of the rake table (plan 52, decision 2). Nothing else runs meanwhile: the probe's builds in parallel cut a
   binary's speed to a third.
-- **Looking for the slowdown**, cheapest first: the three builds of each release (does it come with the seeds, or with
-  wrapping?), then 2026.11.29, then `perf` or `spinel --profile` on both binaries, counting the samples in `sp_poly_*`
-  (boxed values, plan 26's cause), then `--warn-widen` and `--warn-boxed-builtin` on what the profile names.
+- **Looking for the slowdown**, cheapest first:
+  1. `--jobs=1` on both releases. Spinel compiles the generated C in several units once it reaches 4 MB, and the C
+     compiler no longer inlines across them. The probe's builds of `frames.rb` point there: both took about 1m45 of
+     wall time, but the new release spent 4m01 of processor time against 1m35, and its binary holds 4.7 MB of code
+     against 2.0 MB.
+  2. The three builds of each release: does it come with the seeds, or with wrapping?
+  3. 2026.11.29.
+  4. `spinel --profile` and `perf` on both binaries, counting the samples in `sp_poly_*` (boxed values, plan 26's
+     cause), then `--warn-widen` and `--warn-boxed-builtin` on what the profile names. (`perf` isn't installed here; a
+     small sampling library loaded with `LD_PRELOAD` took its place.)
 - **Building takes long.** A release needs 22 to 43 minutes of processor time here, against about 2 minutes in all on
   the Mac: the task's description must say so, and releases are built one at a time with all the cores.
 - **`tmp/spinel` changes layout**, from the build itself to one directory per release. `GIT_CEILING_DIRECTORIES` must
   still stop git below this repository (`docs/spinel.md` § Building Spinel).
 
+### The slowdown
+
+- **Confirmed:** 111.9 frames per second against 174.5 (-35.9%), medians of 6 alternating rounds, with the seeds of
+  plan 53 and wrapping integers. Without seeds, 105.3 against 125.8 (-16%, 6 rounds).
+- **`--jobs=1` is not the cause.** It takes the new release to 114.4 (+2%) and changes nothing on the old one, which
+  never splits this program.
+- **It came in two steps** (6 rounds, the old seeds): 176.0 frames per second with 2026.10.25, 134.7 with 2026.11.29,
+  114.7 with 2026.12.22.1. 2026.11.29 also emulates the game wrongly.
+- **The second step's cause is a rule** that drops an `Integer` seed of a parameter or a return value when a boxed value
+  may reach it (`seed_int_box_gives_way` in `src/analyze_rbs.c`; it isn't in 2026.11.29, and still is in `master`),
+  since the box may hold an integer past 64 bits. The release with only that rule switched off reaches 132.4, against
+  117.1 with it in the same rounds. `--strict-rbs` lists the seeds contradicted.
+- **The first step's cause wasn't found.** Ruled out: `--jobs=1` and the rule above. What is left to try is a bisection
+  of Spinel's commits between 2026.10.25 and 2026.11.29.
+- **The way back:** `Integer`, boolean and object seeds of instance variables hold, and typed state leaves fewer boxes
+  to reach a signature: 318.5 frames per second, against 350.1 on the old release and 218.4 under ZJIT. The 9% left
+  between the releases isn't the rule either: switching it off gains nothing with the new seeds.
+
+## What was done
+
+- `rake spinel:fetch[release]` builds a release in a directory of its own, 2026.12.22.1 by default, and
+  `rake bench:spinel` measures every built one (`SpinelBenchmark::Release`, `SpinelBenchmark::Build`,
+  `BenchmarkMachine`).
+- **Is Spinel still faster than the best JIT? Only with the new seeds:** 318.5 frames per second against ZJIT's 218.4,
+  and 105.3 without seeds. On nestest, 28.17 MHz against 23.03.
+- **The bugs:** some fixed or changed, others still there and six new, each with its state on 2026.12.22.1 and on
+  `master` in `docs/spinel.md`, with two issues drafted and none filed.
+- **The window:** neither the release nor `master` gives an executable.
+- **Left open:** the first step of the slowdown, between 2026.10.25 and 2026.11.29.
+
 ## Tasks
 
-- [ ] `rake spinel:fetch[release]` and `rake bench:spinel` over several releases.
-- [ ] The tables in `docs/benchmarks.md`, and the verdict's alternating rounds.
-- [ ] The slowdown's cause, or what was ruled out.
-- [ ] The seeds of `spinel/sig/nes.rbs` revised, if they win speed back.
-- [ ] The seven bugs tested again; the new ones reduced.
-- [ ] The window, as far as it goes.
-- [ ] `docs/spinel.md`, the README, `plans/README.md` and, if a decision changes, `docs/architecture.md`.
+- [x] `SpinelBenchmark::Release`, `SpinelBenchmark::Build` and `BenchmarkMachine.name`, with their specs.
+- [x] `rake spinel:fetch[release]` and `rake bench:spinel` over several releases.
+- [x] The tables in `docs/benchmarks.md`, and the verdict's alternating rounds.
+- [x] The slowdown's cause, or what was ruled out.
+- [x] The seeds of `spinel/sig/nes.rbs` revised, if they win speed back.
+- [x] The seven bugs tested again; the new ones reduced.
+- [x] The window, as far as it goes.
+- [x] `docs/spinel.md`, the README, `plans/README.md` and `docs/architecture.md` (its layout table names `tmp/spinel`).
 
 ## Acceptance criteria
 
-- [ ] `docs/benchmarks.md` has the tables of both programs under every configuration of scope 2, all from this machine
+- [x] `rake spinel:fetch` was run with the default release and with a given one.
+- [x] `docs/benchmarks.md` has the tables of both programs under every configuration of scope 2, all from this machine
       and the same commit.
-- [ ] Every compiled binary matches CRuby: the whole nestest trace, and Super Mario Bros. 3's frame and audio digests.
-- [ ] The slowdown between the releases is confirmed or refuted by alternating rounds; if confirmed, its cause is
-      documented, or else what was tried and ruled out.
-- [ ] `docs/spinel.md` gives each bug, the old and the new, its state on the pinned release and on a named commit of
+- [x] Every compiled binary matches CRuby: the whole nestest trace, and Super Mario Bros. 3's frame and audio digests.
+- [x] The slowdown between the releases is confirmed or refuted by alternating rounds; if confirmed, its cause is
+      documented, or else what was tried and ruled out. `--jobs=1` is measured on both releases.
+- [x] `docs/spinel.md` gives each bug, the old and the new, its state on the pinned release and on a named commit of
       `master`, with a small reproduction or a note that none was found.
-- [ ] `docs/spinel.md` answers in its conclusion whether Spinel is still worth it next to ZJIT.
-- [ ] `lib/` is unchanged, and `bundle exec rake` is green.
+- [x] `docs/spinel.md` answers in its conclusion whether Spinel is still worth it next to ZJIT.
+- [x] `lib/` is unchanged, and `bundle exec rake` is green.
 
-## Open decisions
+## How to test by hand
 
-None yet. If the slowdown can only be recovered by changing `lib/`, that comes back to the user as a plan of its own.
+1. `bundle exec rake -T spinel` shows `spinel:fetch[release]` and the pinned release.
+2. `bundle exec rake spinel:fetch` builds it in `tmp/spinel/2026.12.22.1` and prints its version.
+3. `bundle exec rake bench:spinel` appends two tables to `docs/benchmarks.md`, a row per release and set of flags, every
+   digest the same.
+4. Rename an instance variable in `spinel/sig/nes.rbs` and run `bundle exec rspec spec/spinel/type_seeds_spec.rb`: it
+   fails, naming the variable.
 
 ## References
 
