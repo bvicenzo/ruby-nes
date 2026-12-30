@@ -71,13 +71,13 @@ What that shows:
   emulator at 48 frames per second, and it is the likely successor once it matures.
 - **The interpreter got 4 times faster too,** from the same changes. They were algorithmic, not JIT tricks, and kept
   the emulation exact: the digests never changed.
-- **Spinel goes further, without a window.** It compiled the emulation core unchanged and runs it at 95 frames per
-  second, 179 with a few type signatures and wrapping integers (2.75 times YJIT). The window doesn't compile yet,
-  because of bugs in Spinel itself, so CRuby and its JITs remain the way to play. See
-  [`docs/spinel.md`](docs/spinel.md).
 - **Ruby 4.1 turned the order around.** The table is from Ruby 4.0. On a newer Linux laptop (Core i7-1185G7), Ruby
   4.1.0 took YJIT from 87 to 152 frames per second and ZJIT from 68 to 212. ZJIT used to lose that lead when one
   session ran games of different boards; plan 53 fixed that, and ZJIT is now the default. `--jit yjit` is still there.
+- **Spinel goes further, without a window.** It compiles the emulation core unchanged. On that same Linux laptop it runs
+  the game at 318 frames per second against ZJIT's 218, but only with a file of type signatures: without it, at 105.
+  The window doesn't compile, because of bugs in Spinel itself, so CRuby and its JITs remain the way to play. See
+  [`docs/spinel.md`](docs/spinel.md).
 
 Every measurement, with the profiles that led to each change, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
@@ -526,7 +526,7 @@ Each task appends a dated table to [`docs/benchmarks.md`](docs/benchmarks.md):
 bundle exec rake bench:cpu       # the CPU alone on nestest, under no JIT, YJIT and ZJIT
 bundle exec rake bench:frames    # Super Mario Bros. 3 (roms/smb3.nes), under no JIT, YJIT and ZJIT
 bundle exec rake bench:profile   # where the time goes, sampled with vernier under YJIT
-bundle exec rake spinel:fetch    # downloads and builds Spinel into tmp/spinel (about 2 minutes)
+bundle exec rake spinel:fetch    # downloads and builds Spinel into tmp/spinel (2 to 15 minutes)
 bundle exec rake bench:spinel    # nestest and Super Mario Bros. 3 on CRuby and compiled by Spinel
 ```
 

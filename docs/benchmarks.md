@@ -24,6 +24,30 @@ zero). Each configuration and variant runs in a process of its own.
 
 ## Findings
 
+### Plan 54: Spinel revisited (2026-12-28)
+
+Same laptop and Ruby as plans 52 and 53. Spinel 2026.12.22.1 and plan 26's 2026.10.25; "seeds" is `--rbs spinel/sig
+--int-overflow=wrap`. Medians of 6 alternating rounds with nothing else running; every digest is CRuby's.
+
+| Configuration | nestest (MHz) | Frames, SMB3 (fps) | Frames, vs ZJIT |
+|---|---|---|---|
+| yjit | 19.41 | 147.9 | 0.68× |
+| zjit | 23.03 | 218.4 | 1× |
+| spinel 2026.10.25 | 10.45 | 125.8 | 0.58× |
+| spinel 2026.10.25, seeds | 36.61 | 350.1 | 1.60× |
+| spinel 2026.12.22.1 | 15.41 | 105.3 | 0.48× |
+| spinel 2026.12.22.1, seeds | 28.17 | 318.5 | 1.46× |
+
+- **Spinel beats ZJIT only with type seeds.** Without them it is behind both JITs.
+- **The seeds had to change.** With plan 26's kind (signatures only) the newer release made 111.9 fps against the older
+  one's 174.5. About a quarter of the loss is a rule of 2026.12.22, which drops an `Integer` signature that a boxed value
+  may reach; the rest came before 2026.11.29, for a cause not found. Typing the instance variables too won it back, and
+  more, on both releases.
+- **The machine was noisy:** ZJIT's rounds went from 194 to 242 fps. `--jobs=1`, which can't change the older release's
+  binary, read +4.1% there: differences under about 5% mean nothing here.
+
+The causes, what was ruled out and the bugs are in [`docs/spinel.md`](spinel.md).
+
 ### Plan 53: ZJIT across boards (2026-12-27)
 
 Same laptop and Ruby as plan 52. Each run is a process of its own: the earlier games, if any, played untimed
@@ -1599,3 +1623,35 @@ medians.
 | raylib | interpreter | 0.41 | 35.14 | 28.5 |
 | raylib | yjit | 0.28 | 5.36 | 186.7 |
 | raylib | zjit | 0.28 | 4.30 | 232.7 |
+
+### 2026-12-28 — CPU on CRuby and Spinel (nestest, 10 M cycles, 2 warm-up and 5 measured runs)
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux]; 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+
+| Configuration | Variant | Emulated MHz | % of real time | Spread | Change from baseline |
+|---|---|---|---|---|---|
+| interpreter | baseline | 2.73 | 153% | 2.3% | — |
+| yjit | baseline | 21.13 | 1180% | 2.8% | — |
+| zjit | baseline | 23.89 | 1335% | 0.2% | — |
+| spinel 2026.10.25 | baseline | 10.28 | 574% | 39.5% | — |
+| spinel 2026.10.25 + RBS | baseline | 31.33 | 1750% | 12.2% | — |
+| spinel 2026.10.25 + RBS, wrap | baseline | 33.42 | 1867% | 5.4% | — |
+| spinel 2026.12.22.1 | baseline | 14.74 | 824% | 7.3% | — |
+| spinel 2026.12.22.1 + RBS | baseline | 29.99 | 1676% | 5.8% | — |
+| spinel 2026.12.22.1 + RBS, wrap | baseline | 29.61 | 1655% | 0.3% | — |
+
+### 2026-12-28 — Frames on CRuby and Spinel — Super Mario Bros. 3, world 1-1 with audio, 1200 warm-up frames and 5 runs of 60
+
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux]; 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+
+| Configuration | Frames per second | ms per frame | % of real time | Spread | Frame digest | Audio digest |
+|---|---|---|---|---|---|---|
+| interpreter | 26.5 | 37.8 | 44% | 2.5% | f0903fbc59bf | 10369a5b40df |
+| yjit | 160.5 | 6.2 | 267% | 3.2% | f0903fbc59bf | 10369a5b40df |
+| zjit | 219.7 | 4.6 | 366% | 11.7% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.10.25 | 140.0 | 7.1 | 233% | 5.1% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.10.25 + RBS | 347.5 | 2.9 | 578% | 5.4% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.10.25 + RBS, wrap | 364.7 | 2.7 | 607% | 5.1% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.12.22.1 | 111.2 | 9.0 | 185% | 4.3% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.12.22.1 + RBS | 322.1 | 3.1 | 536% | 1.9% | f0903fbc59bf | 10369a5b40df |
+| spinel 2026.12.22.1 + RBS, wrap | 336.5 | 3.0 | 560% | 3.0% | f0903fbc59bf | 10369a5b40df |
